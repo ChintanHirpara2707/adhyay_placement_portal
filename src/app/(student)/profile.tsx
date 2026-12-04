@@ -2,74 +2,237 @@ import { TopNavbar } from "@/components/TopNavbar";
 import { getInitials } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { useAuthStore } from "@/store/authStore";
-import { C } from "@/theme/design";
-import { useEffect, useRef, useState } from "react";
+import { C, R, S, TOUCH } from "@/theme/design";
+import React, { useEffect, useRef, useState } from "react";
 import * as DocumentPicker from "expo-document-picker";
 import { openResume, uploadResume, validatePdf } from "@/lib/resume";
 import { downloadCv } from "@/lib/cv";
-import { Controller, useForm } from "react-hook-form";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Control, Controller, FieldErrors, useForm } from "react-hook-form";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { NO_ROWS_MESSAGE, showAlert } from "@/lib/alert";
 import { useLoadState } from "@/hooks/useLoadState";
 import { useScreenReady } from "@/hooks/useScreenReady";
 import { FormSkeleton } from "@/components/loading/FormSkeleton";
 import { LoadError } from "@/components/loading/LoadError";
-import { BRANCHES } from "@/constants/branches";
-import {
-  Card,
-  Chip,
-  HelperText,
-  Menu,
-  ProgressBar,
-  Text,
-  TextInput,
-} from "react-native-paper";
+import { BRANCH_GROUPS, isPostgraduate } from "@/constants/branches";
+import { Card, Chip, HelperText, ProgressBar, Text, TextInput } from "react-native-paper";
 import { Button } from "@/components/ui/AppButton";
+import { SelectSheet } from "@/components/ui/SelectSheet";
+import { DateField } from "@/components/DateField";
+import { describeMissing, profileCompletion } from "@/lib/profileCompleteness";
 import { z } from "zod";
 
+/* ----------------------------------------------------------------------------------------------
+ * Form model: every field is a string while editing; converted to numbers / null on save.
+ * Mobile, current backlogs, CGPA and branch reuse the existing students columns.
+ * ---------------------------------------------------------------------------------------------- */
+const GENDERS = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+] as const;
+const SEMESTERS = Array.from({ length: 10 }, (_, i) => String(i + 1));
+const THIS_YEAR = new Date().getFullYear();
+const BATCH_YEARS = Array.from({ length: 11 }, (_, i) => String(THIS_YEAR - 3 + i));
 
-const profileSchema = z.object({
-  full_name: z
-    .string()
-    .trim()
-    .min(2, { message: "Full name must be at least 2 characters" }),
-  branch: z.string().trim().min(1, { message: "Select your branch" }),
-  // An empty field coerces to 0, so require a real value instead of silently saving CGPA 0.
-  cgpa: z.coerce
-    .number({ message: "Enter your CGPA as a number" })
-    .gt(0, { message: "Enter your CGPA (greater than 0)" })
-    .max(10, { message: "CGPA cannot exceed 10" }),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[\d\s-]{10,15}$/, { message: "Enter a valid phone number (10-15 digits)" }),
-  backlog_count: z.coerce
-    .number()
-    .int()
-    .min(0, { message: "Backlogs cannot be negative" }),
-});
+const blank = (v: string) => v.trim() === "";
+const PERCENT = /^\d{1,3}(\.\d{1,2})?$/;
+const TEN_SCALE = /^\d{1,2}(\.\d{1,2})?$/;
+const YEAR = /^\d{4}$/;
 
-type ProfileFormData = z.infer<typeof profileSchema>;
+/** "+91 98765 43210" / "98765-43210" -> "9876543210"; null when it is not a 10-digit Indian mobile. */
+function normalizeMobile(raw: string): string | null {
+  let d = raw.replace(/[\s-]/g, "");
+  if (d.startsWith("+91")) d = d.slice(3);
+  else if (d.length === 12 && d.startsWith("91")) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  return /^[6-9]\d{9}$/.test(d) ? d : null;
+}
 
-const profileResolver = (data: ProfileFormData) => {
+const optionalPercent = (label: string) =>
+  z.string().refine((v) => blank(v) || (PERCENT.test(v.trim()) && Number(v) <= 100), {
+    message: `${label} must be a number from 0 to 100 (up to 2 decimals)`,
+  });
+const optionalYear = (label: string) =>
+  z.string().refine((v) => blank(v) || (YEAR.test(v.trim()) && Number(v) >= 1990 && Number(v) <= 2100), {
+    message: `${label} must be a 4-digit year between 1990 and 2100`,
+  });
+const optionalCount = (label: string) =>
+  z.string().refine((v) => blank(v) || (/^\d{1,2}$/.test(v.trim())), { message: `${label} must be a whole number (0 or more)` });
+
+const ageOn = (ymd: string) => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const now = new Date();
+  let age = now.getFullYear() - y;
+  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) age -= 1;
+  return age;
+};
+
+const profileSchema = z
+  .object({
+    full_name: z.string().trim().min(2, { message: "Enter your full name (at least 2 letters)" }),
+    enrollment_number: z
+      .string()
+      .refine((v) => blank(v) || /^[A-Za-z0-9-]{4,20}$/.test(v.trim()), {
+        message: "Use 4 to 20 letters, numbers or hyphens (no spaces)",
+      }),
+    phone: z.string().refine((v) => normalizeMobile(v) !== null, { message: "Enter a 10-digit Indian mobile number (you can start with +91)" }),
+    gender: z.string(),
+    date_of_birth: z.string().refine(
+      (v) => blank(v) || (/^\d{4}-\d{2}-\d{2}$/.test(v) && ageOn(v) >= 16 && ageOn(v) <= 60),
+      { message: "Date of birth must be a past date (age 16 to 60)" },
+    ),
+    graduation_year: optionalYear("Graduation year"),
+    graduation_cgpa: z.string().refine((v) => blank(v) || (TEN_SCALE.test(v.trim()) && Number(v) <= 10), {
+      message: "Bachelor's CGPA must be a number from 0 to 10 (up to 2 decimals)",
+    }),
+    ssc_year: optionalYear("SSC year"),
+    ssc_percentage: optionalPercent("SSC percentage"),
+    hsc_year: optionalYear("HSC year"),
+    hsc_percentage: optionalPercent("HSC percentage"),
+    branch: z.string().trim().min(1, { message: "Choose your degree / department" }),
+    batch_year: optionalYear("Batch"),
+    semester: z.string(),
+    backlog_count: optionalCount("Current backlogs"),
+    past_backlogs: optionalCount("Past backlogs"),
+    cgpa: z.string().refine((v) => TEN_SCALE.test(v.trim()) && Number(v) > 0 && Number(v) <= 10, {
+      message: "Enter your CGPA, a number above 0 and up to 10",
+    }),
+    last_sem_spi: z.string().refine((v) => blank(v) || (TEN_SCALE.test(v.trim()) && Number(v) <= 10), {
+      message: "SPI must be a number from 0 to 10 (up to 2 decimals)",
+    }),
+    address: z.string().max(500, { message: "Keep the address under 500 characters" }),
+    about: z.string().max(1000, { message: "Keep this under 1000 characters" }),
+  })
+  .superRefine((v, ctx) => {
+    if (!blank(v.ssc_year) && !blank(v.hsc_year) && Number(v.hsc_year) < Number(v.ssc_year)) {
+      ctx.addIssue({ code: "custom", path: ["hsc_year"], message: "HSC year cannot be before your SSC year" });
+    }
+  });
+
+type ProfileForm = z.infer<typeof profileSchema>;
+
+const profileResolver = (data: ProfileForm) => {
   const result = profileSchema.safeParse(data);
   if (result.success) return { values: result.data, errors: {} };
   const errors: Record<string, { type: string; message: string }> = {};
   result.error.issues.forEach((err) => {
-    errors[String(err.path[0])] = { type: err.code, message: err.message };
+    const key = String(err.path[0]);
+    if (!errors[key]) errors[key] = { type: err.code, message: err.message };
   });
   return { values: {}, errors };
 };
 
+const EMPTY: ProfileForm = {
+  full_name: "", enrollment_number: "", phone: "", gender: "", date_of_birth: "",
+  graduation_year: "", graduation_cgpa: "", ssc_year: "", ssc_percentage: "", hsc_year: "", hsc_percentage: "",
+  branch: "", batch_year: "", semester: "", backlog_count: "", past_backlogs: "", cgpa: "", last_sem_spi: "",
+  address: "", about: "",
+};
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+const numOrNull = (v: string) => (blank(v) ? null : Number(v.trim()));
+
+/* ----------------------------------------------------------------------------------------------
+ * Small field helpers (Paper outlined input + inline error), so every field looks the same.
+ * ---------------------------------------------------------------------------------------------- */
+const Field: React.FC<{
+  control: Control<ProfileForm>;
+  errors: FieldErrors<ProfileForm>;
+  name: keyof ProfileForm;
+  label: string;
+  placeholder?: string;
+  keyboardType?: "default" | "decimal-pad" | "number-pad" | "phone-pad";
+  multiline?: boolean;
+  maxLength?: number;
+  hint?: string;
+  autoCapitalize?: "none" | "characters" | "words" | "sentences";
+  counter?: number;
+}> = ({ control, errors, name, label, placeholder, keyboardType = "default", multiline, maxLength, hint, autoCapitalize, counter }) => (
+  <Controller
+    control={control}
+    name={name}
+    render={({ field: { onChange, onBlur, value } }) => (
+      <View style={styles.field}>
+        <Text style={styles.label}>{label}</Text>
+        <TextInput
+          mode="outlined"
+          placeholder={placeholder}
+          keyboardType={keyboardType}
+          onBlur={onBlur}
+          onChangeText={onChange}
+          value={value}
+          multiline={multiline}
+          numberOfLines={multiline ? 4 : 1}
+          maxLength={maxLength}
+          autoCapitalize={autoCapitalize}
+          error={!!errors[name]}
+          style={[styles.input, multiline && styles.inputMultiline]}
+          outlineColor={C.line}
+          activeOutlineColor={C.accent}
+          accessibilityLabel={label}
+        />
+        {errors[name] ? (
+          <HelperText type="error" visible style={styles.helper}>
+            {errors[name]?.message as string}
+          </HelperText>
+        ) : hint || counter !== undefined ? (
+          <View style={styles.hintRow}>
+            <Text style={styles.hint}>{hint ?? ""}</Text>
+            {counter !== undefined ? <Text style={styles.hint}>{`${value.length}/${counter}`}</Text> : null}
+          </View>
+        ) : null}
+      </View>
+    )}
+  />
+);
+
+/** Single-choice chip row (gender, semester). 44 px touch targets. */
+const ChoiceChips: React.FC<{ label: string; options: readonly { value: string; label: string }[]; value: string; onChange: (v: string) => void; error?: string }> = ({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+}) => (
+  <View style={styles.field}>
+    <Text style={styles.label}>{label}</Text>
+    <View style={styles.choiceRow} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => {
+        const selected = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            onPress={() => onChange(selected ? "" : o.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={o.label}
+            style={({ pressed }) => [styles.choice, selected && styles.choiceSelected, pressed && { opacity: 0.85 }]}
+          >
+            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+    {error ? <HelperText type="error" visible style={styles.helper}>{error}</HelperText> : null}
+  </View>
+);
+
+const SectionTitle: React.FC<{ title: string; subtitle?: string }> = ({ title, subtitle }) => (
+  <View style={styles.sectionHeader}>
+    <Text style={styles.sectionTitle} accessibilityRole="header">
+      {title}
+    </Text>
+    {subtitle ? <Text style={styles.sectionSubtitle}>{subtitle}</Text> : null}
+  </View>
+);
+
+/* ---------------------------------------------------------------------------------------------- */
+
 export default function StudentProfileScreen() {
   const { user } = useAuthStore();
-  const { loading: fetching, error: loadError, begin, succeed, fail, end } = useLoadState('your profile');
+  const { loading: fetching, error: loadError, begin, succeed, fail, end } = useLoadState("your profile");
   useScreenReady(!fetching);
   const [saving, setSaving] = useState(false);
   const [savedResumeUrl, setSavedResumeUrl] = useState<string | null>(null);
@@ -79,7 +242,7 @@ export default function StudentProfileScreen() {
   const [skills, setSkills] = useState<string[]>([]);
   const [skillsDirty, setSkillsDirty] = useState(false);
   const [skillInput, setSkillInput] = useState("");
-  const [branchMenu, setBranchMenu] = useState(false);
+  const [addressAvailable, setAddressAvailable] = useState(true);
 
   const {
     control,
@@ -87,41 +250,50 @@ export default function StudentProfileScreen() {
     watch,
     reset,
     formState: { errors, isDirty },
-  } = useForm<ProfileFormData>({
-    resolver: profileResolver,
-    defaultValues: {
-      full_name: "",
-      branch: "",
-      cgpa: 0,
-      phone: "",
-      backlog_count: 0,
-    },
-  });
-  const watchedName = watch("full_name");
-  const watchedBranch = watch("branch");
-  const watchedCgpa = watch("cgpa");
-  const watchedPhone = watch("phone");
-  const watchedBacklogs = watch("backlog_count");
+  } = useForm<ProfileForm>({ resolver: profileResolver, defaultValues: EMPTY });
+  const v = watch();
+  const pg = isPostgraduate(v.branch);
 
   const fetchExistingProfile = async () => {
     if (!user) return;
     begin();
     try {
-      const { data, error } = await supabase
-        .from("students")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
+      const { data, error } = await supabase.from("students").select("*").eq("id", user.id).maybeSingle();
       if (error) throw error;
+      // Address lives in student_private (only the student and the admin can read it).
+      let address = "";
+      const priv = await supabase.from("student_private").select("address").eq("student_id", user.id).maybeSingle();
+      if (priv.error) {
+        // Table not created yet (20-student-profile-columns.sql not run): keep the rest of the profile usable.
+        setAddressAvailable(false);
+        if (__DEV__) console.warn("[profile] student_private unavailable:", priv.error.message);
+      } else {
+        setAddressAvailable(true);
+        address = priv.data?.address ?? "";
+      }
       if (data) {
-        const vals: ProfileFormData = {
-          full_name: data.full_name ?? "",
-          branch: data.branch ?? "",
-          cgpa: data.cgpa ?? 0,
-          phone: data.phone ?? "",
-          backlog_count: data.backlog_count ?? 0,
-        };
-        reset(vals);
+        reset({
+          full_name: str(data.full_name),
+          enrollment_number: str(data.enrollment_number),
+          phone: str(data.phone),
+          gender: str(data.gender),
+          date_of_birth: str(data.date_of_birth),
+          graduation_year: str(data.graduation_year),
+          graduation_cgpa: str(data.graduation_cgpa),
+          ssc_year: str(data.ssc_year),
+          ssc_percentage: str(data.ssc_percentage),
+          hsc_year: str(data.hsc_year),
+          hsc_percentage: str(data.hsc_percentage),
+          branch: str(data.branch),
+          batch_year: str(data.batch_year),
+          semester: str(data.semester),
+          backlog_count: str(data.backlog_count),
+          past_backlogs: str(data.past_backlogs),
+          cgpa: data.cgpa ? str(data.cgpa) : "",
+          last_sem_spi: str(data.last_sem_spi),
+          address,
+          about: str(data.about),
+        });
         setSkills(Array.isArray(data.skills) ? data.skills : []);
         setSkillsDirty(false);
         setSavedResumeUrl(data.resume_url ?? null);
@@ -138,30 +310,17 @@ export default function StudentProfileScreen() {
     fetchExistingProfile();
   }, [user]);
 
-  const completion = (() => {
-    const parts = [
-      watchedName?.trim(),
-      watchedBranch?.trim(),
-      watchedCgpa,
-      watchedPhone?.trim(),
-      skills.length > 0 ? "x" : "",
-      savedResumeUrl?.trim(),
-    ];
-    const filled = parts.filter(
-      (p) => p !== "" && p !== null && p !== undefined && p !== 0,
-    ).length;
-    return Math.round((filled / parts.length) * 100);
-  })();
+  const completion = profileCompletion({
+    ...v,
+    cgpa: v.cgpa,
+    skills,
+    resume_url: savedResumeUrl,
+  });
 
   const addSkill = (raw: string) => {
-    const bits = raw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const bits = raw.split(",").map((s) => s.trim()).filter(Boolean);
     if (bits.length === 0) return;
-    setSkills((prev) =>
-      [...prev, ...bits.filter((b) => !prev.includes(b))].slice(0, 20),
-    );
+    setSkills((prev) => [...prev, ...bits.filter((b) => !prev.includes(b))].slice(0, 20));
     setSkillsDirty(true);
     setSkillInput("");
   };
@@ -171,32 +330,63 @@ export default function StudentProfileScreen() {
     setSkillsDirty(true);
   };
 
-  const handleSave = async (form: ProfileFormData) => {
+  const handleSave = async (form: ProfileForm) => {
     if (!user) return;
     setSaving(true);
     try {
+      const postgrad = isPostgraduate(form.branch);
       // resume_url is managed by the PDF upload below, so it is deliberately not part of this update.
       const { data, error } = await supabase
         .from("students")
         .update({
           full_name: form.full_name.trim(),
+          enrollment_number: blank(form.enrollment_number) ? null : form.enrollment_number.trim(),
+          phone: normalizeMobile(form.phone),
+          gender: form.gender || null,
+          date_of_birth: form.date_of_birth || null,
+          // Graduation applies only to postgraduate degrees; cleared otherwise so it never counts for an undergraduate.
+          graduation_year: postgrad ? numOrNull(form.graduation_year) : null,
+          graduation_cgpa: postgrad ? numOrNull(form.graduation_cgpa) : null,
+          ssc_year: numOrNull(form.ssc_year),
+          ssc_percentage: numOrNull(form.ssc_percentage),
+          hsc_year: numOrNull(form.hsc_year),
+          hsc_percentage: numOrNull(form.hsc_percentage),
           branch: form.branch,
-          cgpa: form.cgpa,
-          phone: form.phone.trim(),
-          backlog_count: form.backlog_count,
+          batch_year: numOrNull(form.batch_year),
+          semester: numOrNull(form.semester),
+          backlog_count: numOrNull(form.backlog_count),
+          past_backlogs: numOrNull(form.past_backlogs),
+          cgpa: Number(form.cgpa),
+          last_sem_spi: numOrNull(form.last_sem_spi),
+          about: blank(form.about) ? null : form.about.trim(),
           skills,
         })
         .eq("id", user.id)
         .select("id");
       if (error || !data || data.length === 0) {
-        showAlert("Save Error", error?.message ?? NO_ROWS_MESSAGE);
+        const duplicate = error?.code === "23505" && /enrollment/i.test(error.message);
+        showAlert(
+          duplicate ? "Enrollment number already used" : "Profile not saved",
+          duplicate ? "Another student already saved this enrollment number. Check it and try again, or ask the placement cell." : error?.message ?? NO_ROWS_MESSAGE,
+        );
         return;
       }
-      reset(form);
+      if (addressAvailable) {
+        const addr = await supabase
+          .from("student_private")
+          .upsert({ student_id: user.id, address: blank(form.address) ? null : form.address.trim() }, { onConflict: "student_id" })
+          .select("student_id");
+        if (addr.error || !addr.data || addr.data.length === 0) {
+          showAlert("Address not saved", `The rest of your profile was saved. ${addr.error?.message ?? NO_ROWS_MESSAGE}`);
+          await fetchExistingProfile();
+          return;
+        }
+      }
       setSkillsDirty(false);
-      showAlert("Saved", "Your profile has been updated.");
+      await fetchExistingProfile();
+      showAlert("Profile saved", completion.missing.length ? "Fill in the remaining fields to register for drives." : "Your profile is complete.");
     } catch (e: any) {
-      showAlert("Error", e.message || "Something went wrong.");
+      showAlert("Profile not saved", e?.message || "Something went wrong. Try again.");
     } finally {
       setSaving(false);
     }
@@ -206,26 +396,13 @@ export default function StudentProfileScreen() {
     if (!user || uploadingRef.current) return;
     uploadingRef.current = true;
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
-        type: "application/pdf",
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
+      const picked = await DocumentPicker.getDocumentAsync({ type: "application/pdf", copyToCacheDirectory: true, multiple: false });
       if (picked.canceled || !picked.assets?.[0]) return;
       const file = picked.assets[0];
       validatePdf({ uri: file.uri, name: file.name, size: file.size, mimeType: file.mimeType });
       setUploading(true);
-      const path = await uploadResume(user.id, {
-        uri: file.uri,
-        name: file.name,
-        size: file.size,
-        mimeType: file.mimeType,
-      });
-      const { data, error } = await supabase
-        .from("students")
-        .update({ resume_url: path })
-        .eq("id", user.id)
-        .select("id");
+      const path = await uploadResume(user.id, { uri: file.uri, name: file.name, size: file.size, mimeType: file.mimeType });
+      const { data, error } = await supabase.from("students").update({ resume_url: path }).eq("id", user.id).select("id");
       if (error || !data || data.length === 0) {
         showAlert("Resume not saved", error?.message ?? NO_ROWS_MESSAGE);
         return;
@@ -250,20 +427,30 @@ export default function StudentProfileScreen() {
 
   const handleDownloadCv = async () => {
     if (downloadingCv) return;
-    if (!watchedName?.trim()) {
+    if (!v.full_name?.trim()) {
       showAlert("Add your name first", "Fill in your name and details, then download your CV.");
       return;
     }
     setDownloadingCv(true);
     try {
       await downloadCv({
-        full_name: watchedName.trim(),
+        full_name: v.full_name.trim(),
         email: user?.email,
-        phone: watchedPhone,
-        branch: watchedBranch,
-        cgpa: watchedCgpa || null,
-        backlog_count: Number(watchedBacklogs) || 0,
+        phone: normalizeMobile(v.phone) ?? v.phone,
+        branch: v.branch,
+        cgpa: v.cgpa || null,
+        backlog_count: blank(v.backlog_count) ? null : Number(v.backlog_count),
         skills,
+        batch_year: v.batch_year,
+        semester: v.semester,
+        last_sem_spi: v.last_sem_spi,
+        graduation_year: pg ? v.graduation_year : null,
+        graduation_cgpa: pg ? v.graduation_cgpa : null,
+        hsc_year: v.hsc_year,
+        hsc_percentage: v.hsc_percentage,
+        ssc_year: v.ssc_year,
+        ssc_percentage: v.ssc_percentage,
+        about: v.about,
       });
     } catch (e: any) {
       showAlert("Could not create CV", e?.message || "Something went wrong.");
@@ -279,265 +466,208 @@ export default function StudentProfileScreen() {
       <View style={styles.container}>
         <TopNavbar title="Candidate Profile" subtitle="Campus Placement & Drive Record" />
         <ScrollView contentContainerStyle={styles.body}>
-          {fetching ? <FormSkeleton withHeader cards={3} fields={2} /> : <LoadError message={loadError} onRetry={fetchExistingProfile} />}
+          {fetching ? <FormSkeleton withHeader cards={4} fields={3} /> : <LoadError message={loadError} onRetry={fetchExistingProfile} />}
         </ScrollView>
       </View>
     );
   }
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
-      <TopNavbar
-        title="Candidate Profile"
-        subtitle="Campus Placement & Drive Record"
-      />
+  const today = new Date();
+  const dobMin = new Date(today.getFullYear() - 60, today.getMonth(), today.getDate());
+  const dobMax = new Date(today.getFullYear() - 16, today.getMonth(), today.getDate());
 
-      <ScrollView
-        contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Header Profile Summary */}
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.container}>
+      <TopNavbar title="Candidate Profile" subtitle="Campus Placement & Drive Record" />
+
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {/* Summary + completion */}
         <Card style={styles.heroCard} elevation={0}>
           <Card.Content style={styles.heroCardContent}>
             <View style={styles.heroTopRow}>
               <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {getInitials(watchedName, user?.email)}
-                </Text>
+                <Text style={styles.avatarText}>{getInitials(v.full_name, user?.email)}</Text>
               </View>
               <View style={styles.heroInfo}>
-                <View style={styles.badgeRow}>
-                  <Text style={styles.roleBadge}>STUDENT APPLICANT</Text>
-                  {watchedBranch ? (
-                    <Text style={styles.branchTag}>{watchedBranch}</Text>
-                  ) : null}
-                </View>
                 <Text style={styles.avatarName} numberOfLines={1}>
-                  {watchedName || "Your Name"}
+                  {v.full_name || "Your name"}
                 </Text>
                 <Text style={styles.avatarEmail} numberOfLines={1}>
-                  {user?.email ?? ""}
+                  {[v.branch, v.enrollment_number].filter(Boolean).join(", ") || "Add your degree and enrollment number"}
                 </Text>
               </View>
             </View>
-
             <View style={styles.meterContainer}>
               <View style={styles.completeRow}>
-                <Text style={styles.completeLabel}>Profile Readiness</Text>
-                <Text style={styles.completePercent}>{completion}%</Text>
+                <Text style={styles.completeLabel}>Profile completion</Text>
+                <Text style={styles.completePercent}>{completion.percent}%</Text>
               </View>
-              <ProgressBar
-                progress={completion / 100}
-                color={C.accent}
-                style={styles.bar}
-              />
+              <ProgressBar progress={completion.percent / 100} color={completion.missing.length ? C.accent : C.success} style={styles.bar} />
+              <Text style={[styles.meterNote, !completion.missing.length && { color: C.success }]}>
+                {completion.missing.length
+                  ? `To register for drives, add: ${describeMissing(completion.missing, 4)}.`
+                  : "Complete. You can register for drives you are eligible for."}
+              </Text>
             </View>
           </Card.Content>
         </Card>
 
-        {/* Section 1: Academic Overview */}
+        {/* 1. Basic information */}
         <Card style={styles.card} elevation={0}>
           <Card.Content style={styles.cardContent}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Academic Records</Text>
-              <Text style={styles.sectionSubtitle}>
-                Verified eligibility criteria for upcoming drives
-              </Text>
+            <SectionTitle title="Basic information" />
+            <Field control={control} errors={errors} name="full_name" label="Full name" placeholder="e.g. Aarav Patel" autoCapitalize="words" />
+            <View style={styles.twoColRow}>
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="enrollment_number" label="Enrollment number" placeholder="e.g. 22004500210066" autoCapitalize="characters" maxLength={20} />
+              </View>
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="phone" label="Mobile number" placeholder="e.g. 98765 43210" keyboardType="phone-pad" maxLength={16} />
+              </View>
             </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Email address</Text>
+              <View style={styles.readOnly} accessible accessibilityLabel={`Email address ${user?.email ?? ""}, from your login, cannot be changed here`}>
+                <Text style={styles.readOnlyText} numberOfLines={1}>
+                  {user?.email ?? ""}
+                </Text>
+              </View>
+              <Text style={styles.hint}>From your login. Recruiters you apply to see this address.</Text>
+            </View>
+            <Controller
+              control={control}
+              name="gender"
+              render={({ field: { onChange, value } }) => <ChoiceChips label="Gender" options={GENDERS} value={value} onChange={onChange} error={errors.gender?.message} />}
+            />
+            <Controller
+              control={control}
+              name="date_of_birth"
+              render={({ field: { onChange, value } }) => (
+                <DateField label="Date of birth" value={value} onChange={onChange} minimumDate={dobMin} maximumDate={dobMax} error={errors.date_of_birth?.message} placeholder="Select your date of birth" />
+              )}
+            />
+          </Card.Content>
+        </Card>
 
+        {/* 2. Past education */}
+        <Card style={styles.card} elevation={0}>
+          <Card.Content style={styles.cardContent}>
+            <SectionTitle title="Past education" subtitle="Year of passing with your bachelor's CGPA, HSC and SSC percentage." />
+            <View style={styles.eduBlock}>
+              <Text style={styles.eduTitle}>Graduation</Text>
+              {pg ? (
+                <View style={styles.twoColRow}>
+                  <View style={styles.halfCol}>
+                    <Field control={control} errors={errors} name="graduation_year" label="Year" placeholder="e.g. 2025" keyboardType="number-pad" maxLength={4} />
+                  </View>
+                  <View style={styles.halfCol}>
+                    <Field control={control} errors={errors} name="graduation_cgpa" label="Bachelor's CGPA (out of 10)" placeholder="e.g. 7.85" keyboardType="decimal-pad" maxLength={5} />
+                  </View>
+                </View>
+              ) : (
+                <Text style={styles.eduNote}>Only for postgraduate students (MCA, MSc.IT, MSc.CS). {v.branch ? "Not needed for your degree." : "Choose your degree below first."}</Text>
+              )}
+            </View>
+            <View style={styles.eduBlock}>
+              <Text style={styles.eduTitle}>HSC (12th)</Text>
+              <View style={styles.twoColRow}>
+                <View style={styles.halfCol}>
+                  <Field control={control} errors={errors} name="hsc_year" label="Year" placeholder="e.g. 2022" keyboardType="number-pad" maxLength={4} />
+                </View>
+                <View style={styles.halfCol}>
+                  <Field control={control} errors={errors} name="hsc_percentage" label="Percentage" placeholder="e.g. 81.20" keyboardType="decimal-pad" maxLength={6} />
+                </View>
+              </View>
+            </View>
+            <View style={styles.eduBlock}>
+              <Text style={styles.eduTitle}>SSC (10th)</Text>
+              <View style={styles.twoColRow}>
+                <View style={styles.halfCol}>
+                  <Field control={control} errors={errors} name="ssc_year" label="Year" placeholder="e.g. 2020" keyboardType="number-pad" maxLength={4} />
+                </View>
+                <View style={styles.halfCol}>
+                  <Field control={control} errors={errors} name="ssc_percentage" label="Percentage" placeholder="e.g. 88.00" keyboardType="decimal-pad" maxLength={6} />
+                </View>
+              </View>
+            </View>
+          </Card.Content>
+        </Card>
+
+        {/* 3. Pursuing degree */}
+        <Card style={styles.card} elevation={0}>
+          <Card.Content style={styles.cardContent}>
+            <SectionTitle title="Pursuing degree" subtitle="Companies use these to decide who can register." />
             <Controller
               control={control}
               name="branch"
               render={({ field: { onChange, value } }) => (
-                <View style={styles.field}>
-                  <Text style={styles.label}>Degree / Department</Text>
-                  <Menu
-                    visible={branchMenu}
-                    onDismiss={() => setBranchMenu(false)}
-                    anchor={
-                      <Button
-                        mode="outlined"
-                        onPress={() => setBranchMenu(true)}
-                        style={styles.dropdown}
-                        contentStyle={styles.dropdownContent}
-                        textColor={
-                          value
-                            ? C.ink
-                            : C.muted
-                        }
-                        icon="chevron-down"
-                      >
-                        {value
-                          ? `Department of ${value}`
-                          : "Select registered branch"}
-                      </Button>
-                    }
-                    contentStyle={styles.menuContent}
-                  >
-                    {BRANCHES.map((b) => (
-                      <Menu.Item
-                        key={b}
-                        onPress={() => {
-                          onChange(b);
-                          setBranchMenu(false);
-                        }}
-                        title={`Department of ${b}`}
-                      />
-                    ))}
-                  </Menu>
-                  {errors.branch ? (
-                    <HelperText type="error" visible>
-                      {errors.branch.message}
-                    </HelperText>
-                  ) : null}
-                </View>
+                <SelectSheet label="Degree / Department" title="Choose your degree" value={value} onChange={onChange} groups={BRANCH_GROUPS} placeholder="Choose your degree" error={errors.branch?.message} searchable />
               )}
             />
-
+            <Controller
+              control={control}
+              name="batch_year"
+              render={({ field: { onChange, value } }) => (
+                <SelectSheet
+                  label="Batch (passing-out year)"
+                  title="Year you finish the degree"
+                  value={value}
+                  onChange={onChange}
+                  groups={[{ items: BATCH_YEARS }]}
+                  placeholder="Choose a year"
+                  searchable={false}
+                  error={errors.batch_year?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="semester"
+              render={({ field: { onChange, value } }) => (
+                <ChoiceChips label="Current semester" options={SEMESTERS.map((s) => ({ value: s, label: s }))} value={value} onChange={onChange} error={errors.semester?.message} />
+              )}
+            />
             <View style={styles.twoColRow}>
-              <View style={[styles.field, styles.halfCol]}>
-                <Controller
-                  control={control}
-                  name="cgpa"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <>
-                      <Text style={styles.label}>Cumulative CGPA (0-10)</Text>
-                      <TextInput
-                        mode="outlined"
-                        placeholder="e.g. 8.45"
-                        keyboardType="decimal-pad"
-                        onBlur={onBlur}
-                        onChangeText={onChange}
-                        value={value ? String(value) : ""}
-                        error={!!errors.cgpa}
-                        style={styles.input}
-                        outlineColor={C.line}
-                        activeOutlineColor={C.accent}
-                      />
-                      {errors.cgpa ? (
-                        <HelperText type="error" visible>
-                          {errors.cgpa.message}
-                        </HelperText>
-                      ) : null}
-                    </>
-                  )}
-                />
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="cgpa" label="CGPA (0-10)" placeholder="e.g. 8.45" keyboardType="decimal-pad" maxLength={5} />
               </View>
-
-              <View style={[styles.field, styles.halfCol]}>
-                <Controller
-                  control={control}
-                  name="backlog_count"
-                  render={({ field: { onChange, onBlur, value } }) => (
-                    <>
-                      <Text style={styles.label}>Active Backlogs</Text>
-                      <TextInput
-                        mode="outlined"
-                        placeholder="0"
-                        keyboardType="numeric"
-                        onBlur={onBlur}
-                        onChangeText={onChange}
-                        value={value != null ? String(value) : ""}
-                        error={!!errors.backlog_count}
-                        style={styles.input}
-                        outlineColor={C.line}
-                        activeOutlineColor={C.accent}
-                      />
-                      {errors.backlog_count ? (
-                        <HelperText type="error" visible>
-                          {errors.backlog_count.message}
-                        </HelperText>
-                      ) : null}
-                    </>
-                  )}
-                />
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="last_sem_spi" label="Last semester SPI" placeholder="e.g. 8.10" keyboardType="decimal-pad" maxLength={5} />
               </View>
             </View>
+            <View style={styles.twoColRow}>
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="backlog_count" label="Current backlogs" placeholder="0" keyboardType="number-pad" maxLength={2} />
+              </View>
+              <View style={styles.halfCol}>
+                <Field control={control} errors={errors} name="past_backlogs" label="Past backlogs" placeholder="0" keyboardType="number-pad" maxLength={2} />
+              </View>
+            </View>
+            <Text style={styles.hint}>Current backlogs are subjects you still have to clear. Past backlogs are subjects you failed earlier and have since cleared.</Text>
           </Card.Content>
         </Card>
 
-        {/* Section 2: Contact & Identification */}
+        {/* 4. Address and about */}
         <Card style={styles.card} elevation={0}>
           <Card.Content style={styles.cardContent}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Contact Information</Text>
-              <Text style={styles.sectionSubtitle}>
-                Primary details recruiters use for communications
-              </Text>
-            </View>
-
-            <Controller
-              control={control}
-              name="full_name"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <View style={styles.field}>
-                  <Text style={styles.label}>Legal Full Name</Text>
-                  <TextInput
-                    mode="outlined"
-                    placeholder="e.g. John Doe"
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    value={value}
-                    error={!!errors.full_name}
-                    style={styles.input}
-                    outlineColor={C.line}
-                    activeOutlineColor={C.accent}
-                  />
-                  {errors.full_name ? (
-                    <HelperText type="error" visible>
-                      {errors.full_name.message}
-                    </HelperText>
-                  ) : null}
-                </View>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="phone"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <View style={styles.field}>
-                  <Text style={styles.label}>Mobile Number</Text>
-                  <TextInput
-                    mode="outlined"
-                    placeholder="e.g. 9876543210"
-                    keyboardType="phone-pad"
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    value={value}
-                    error={!!errors.phone}
-                    style={styles.input}
-                    outlineColor={C.line}
-                    activeOutlineColor={C.accent}
-                  />
-                  {errors.phone ? (
-                    <HelperText type="error" visible>
-                      {errors.phone.message}
-                    </HelperText>
-                  ) : null}
-                </View>
-              )}
-            />
+            <SectionTitle title="Address and about you" subtitle="Both optional." />
+            {addressAvailable ? (
+              <Field control={control} errors={errors} name="address" label="Address" placeholder="House, street, city, PIN" multiline maxLength={500} hint="Private: only you and the placement cell can see it. Companies never see your address." />
+            ) : (
+              <Text style={styles.hint}>Address can be added once the placement cell finishes an update. Try again later.</Text>
+            )}
+            <Field control={control} errors={errors} name="about" label="About yourself" placeholder="A few lines about your interests, projects and goals" multiline maxLength={1000} counter={1000} />
           </Card.Content>
         </Card>
 
-        {/* Section 3: Technical Skills */}
+        {/* 5. Skills */}
         <Card style={styles.card} elevation={0}>
           <Card.Content style={styles.cardContent}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Technical Competencies</Text>
-              <Text style={styles.sectionSubtitle}>
-                Add frameworks, languages, or tools (press Enter or plus)
-              </Text>
-            </View>
-
+            <SectionTitle title="Technical skills" subtitle="Add frameworks, languages or tools (press Enter or +)." />
             <View style={styles.field}>
               <TextInput
                 mode="outlined"
-                placeholder="Type skill (e.g. React, Python) and press '+'"
+                placeholder="Type a skill, e.g. React or Python"
                 value={skillInput}
                 onChangeText={setSkillInput}
                 onSubmitEditing={() => addSkill(skillInput)}
@@ -545,27 +675,15 @@ export default function StudentProfileScreen() {
                 style={styles.input}
                 outlineColor={C.line}
                 activeOutlineColor={C.accent}
-                right={
-                  <TextInput.Icon
-                    icon="plus"
-                    onPress={() => addSkill(skillInput)}
-                  />
-                }
+                accessibilityLabel="Add a skill"
+                right={<TextInput.Icon icon="plus" onPress={() => addSkill(skillInput)} accessibilityLabel="Add skill" />}
               />
               <View style={styles.chipsContainer}>
                 {skills.length === 0 ? (
-                  <Text style={styles.emptySkillsText}>
-                    No skills added yet. Add relevant tags to improve job
-                    matching.
-                  </Text>
+                  <Text style={styles.emptySkillsText}>No skills added yet. Skills help recruiters find a match.</Text>
                 ) : (
                   skills.map((s) => (
-                    <Chip
-                      key={s}
-                      onClose={() => removeSkill(s)}
-                      style={styles.chip}
-                      textStyle={styles.chipText}
-                    >
+                    <Chip key={s} onClose={() => removeSkill(s)} style={styles.chip} textStyle={styles.chipText}>
                       {s}
                     </Chip>
                   ))
@@ -575,91 +693,47 @@ export default function StudentProfileScreen() {
           </Card.Content>
         </Card>
 
-        {/* Section 4: Resume Asset */}
+        {/* 6. Resume (PDF only) */}
         <Card style={styles.card} elevation={0}>
           <Card.Content style={styles.cardContent}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Placement Resume</Text>
-              <Text style={styles.sectionSubtitle}>
-                Upload a PDF (max 5 MB). Recruiters open it during shortlisting.
-              </Text>
-            </View>
-
+            <SectionTitle title="Placement resume" subtitle="Upload a PDF (max 5 MB). Recruiters open it during shortlisting." />
             {savedResumeUrl ? (
-              <View style={styles.resumeActiveBanner}>
-                <View style={styles.resumeBadgeRow}>
-                  <View style={styles.liveIndicator} />
-                  <Text style={styles.resumeBannerLabel}>
-                    {/^https?:\/\//i.test(savedResumeUrl) ? "LEGACY LINK" : "PDF RESUME UPLOADED"}
-                  </Text>
-                </View>
-                <Text
-                  style={styles.resumeBannerLink}
-                  numberOfLines={1}
-                  onPress={handleViewResume}
-                >
-                  {/^https?:\/\//i.test(savedResumeUrl) ? savedResumeUrl : "resume.pdf — tap to view"}
-                </Text>
-              </View>
+              <Pressable onPress={handleViewResume} accessibilityRole="button" accessibilityLabel="Resume uploaded. Open it" style={styles.resumeActiveBanner}>
+                <View style={styles.liveIndicator} />
+                <Text style={styles.resumeBannerText}>Resume uploaded</Text>
+                <Text style={styles.resumeBannerLink}>Open</Text>
+              </Pressable>
             ) : (
               <View style={styles.resumeMissingBanner}>
-                <Text style={styles.resumeMissingText}>
-                  No resume uploaded yet. Recruiters will not be able to
-                  evaluate your profile.
-                </Text>
+                <Text style={styles.resumeMissingText}>No resume yet. Recruiters cannot review your profile without one.</Text>
               </View>
             )}
-
-            <Button
-              mode="outlined"
-              icon="file-upload-outline"
-              onPress={handlePickResume}
-              loading={uploading}
-              disabled={uploading}
-              textColor={C.accent}
-              style={styles.resumeBtn}
-              contentStyle={styles.resumeBtnContent}
-            >
+            <Button mode="outlined" icon="file-upload-outline" onPress={handlePickResume} loading={uploading} disabled={uploading} textColor={C.accent} style={styles.resumeBtn} contentStyle={styles.resumeBtnContent}>
               {savedResumeUrl ? "Replace PDF" : "Upload PDF"}
             </Button>
-            <Button
-              mode="outlined"
-              icon="file-download-outline"
-              onPress={handleDownloadCv}
-              loading={downloadingCv}
-              disabled={downloadingCv}
-              textColor={C.accent}
-              style={styles.resumeBtn}
-              contentStyle={styles.resumeBtnContent}
-            >
+            <Button mode="outlined" icon="file-download-outline" onPress={handleDownloadCv} loading={downloadingCv} disabled={downloadingCv} textColor={C.accent} style={styles.resumeBtn} contentStyle={styles.resumeBtnContent}>
               Download CV
             </Button>
-            <HelperText type="info" visible style={styles.helperText}>
-              “Download CV” builds a one-page PDF from the details above (save your changes first).
-            </HelperText>
+            <Text style={styles.hint}>Download CV builds a one-page PDF from your saved details. Save your changes first.</Text>
           </Card.Content>
         </Card>
       </ScrollView>
 
-      {/* Persistent Bottom Bar */}
+      {/* Persistent save bar */}
       <View style={styles.footerContainer}>
         <View style={styles.footerInner}>
-          <View style={styles.footerState}>
-            <Text style={styles.footerStateLabel}>
-              {canSave ? "Unsaved changes pending" : "Profile up to date"}
-            </Text>
-          </View>
+          <Text style={styles.footerStateLabel}>{canSave ? "Unsaved changes" : "All changes saved"}</Text>
           <Button
             mode="contained"
             loading={saving}
             disabled={!canSave || saving}
             onPress={handleSubmit(handleSave, () => showAlert("Check your details", "Some fields need attention. Fix the highlighted fields and save again."))}
             buttonColor={C.accent}
-            textColor="#FFFFFF"
+            textColor={C.onAccent}
             style={styles.saveButton}
             contentStyle={styles.saveButtonContent}
           >
-            Save Changes
+            Save profile
           </Button>
         </View>
       </View>
@@ -668,311 +742,69 @@ export default function StudentProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: C.paper,
-  },
-  loading: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: C.paper,
-  },
-  muted: {
-    color: C.muted,
-    marginTop: 12,
-    fontSize: 14,
-    fontWeight: "500",
-  },
-  body: {
-    padding: 16,
-    gap: 16,
-    paddingBottom: 100,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-  },
+  container: { flex: 1, backgroundColor: C.paper },
+  body: { padding: S.lg, gap: S.lg, paddingBottom: 110, width: "100%", maxWidth: 720, alignSelf: "center" },
 
-  /* Hero Header Card */
-  heroCard: {
-    backgroundColor: C.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  heroCardContent: {
-    padding: 16,
-    gap: 14,
-  },
-  heroTopRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: C.accentSoft,
-    borderWidth: 1,
-    borderColor: C.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: C.accentStrong,
-    fontWeight: "700",
-    fontSize: 22,
-  },
-  heroInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 2,
-  },
-  roleBadge: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: C.accent,
-    backgroundColor: C.accentSoft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-    letterSpacing: 0.5,
-  },
-  branchTag: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: C.muted,
-    backgroundColor: C.soft,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  avatarName: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: C.ink,
-  },
-  avatarEmail: {
-    fontSize: 13,
-    color: C.muted,
-  },
-  meterContainer: {
-    marginTop: 4,
-    backgroundColor: C.paper,
-    borderRadius: 10,
-    padding: 10,
-    borderWidth: 1,
-    borderColor: C.soft,
-  },
-  completeRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
-  completeLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: C.ink,
-  },
-  completePercent: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: C.accent,
-  },
-  bar: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: C.line,
-  },
+  heroCard: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 1, borderColor: C.line },
+  heroCardContent: { padding: S.lg, gap: 14 },
+  heroTopRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.accentSoft, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  avatarText: { color: C.accentStrong, fontWeight: "700", fontSize: 20 },
+  heroInfo: { flex: 1, gap: 2 },
+  avatarName: { fontSize: 18, fontWeight: "700", color: C.ink },
+  avatarEmail: { fontSize: 13, color: C.muted },
+  meterContainer: { backgroundColor: C.surface, borderRadius: R.input, padding: S.md, gap: 8 },
+  completeRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  completeLabel: { fontSize: 13, fontWeight: "600", color: C.ink },
+  completePercent: { fontSize: 13, fontWeight: "700", color: C.accentStrong },
+  bar: { height: 6, borderRadius: 3, backgroundColor: C.line },
+  meterNote: { fontSize: 13, lineHeight: 18, color: C.inkSoft },
 
-  /* Form Section Cards */
-  card: {
-    backgroundColor: C.card,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 12,
-  },
-  cardContent: {
-    padding: 16,
-    gap: 12,
-  },
-  sectionHeader: {
-    marginBottom: 4,
-  },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: C.ink,
-    letterSpacing: -0.2,
-  },
-  sectionSubtitle: {
-    fontSize: 12,
-    color: C.muted,
-    marginTop: 1,
-  },
+  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: R.card },
+  cardContent: { padding: S.lg, gap: S.md },
+  sectionHeader: { marginBottom: 2 },
+  sectionTitle: { fontSize: 17, fontWeight: "700", color: C.ink, letterSpacing: -0.2 },
+  sectionSubtitle: { fontSize: 13, color: C.muted, marginTop: 2 },
 
-  /* Input & Two Column */
-  twoColRow: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  halfCol: {
-    flex: 1,
-  },
-  field: {
-    marginBottom: 2,
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: C.inkSoft,
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: C.card,
-    fontSize: 16,
-  },
-  dropdown: {
-    borderRadius: 10,
-    borderColor: C.line,
-    borderWidth: 1,
-  },
-  dropdownContent: {
-    justifyContent: "space-between",
-    paddingVertical: 8,
-  },
-  menuContent: {
-    backgroundColor: C.card,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
+  twoColRow: { flexDirection: "row", gap: S.md },
+  halfCol: { flex: 1, minWidth: 0 },
+  field: { gap: 6 },
+  label: { fontSize: 13, fontWeight: "600", color: C.inkSoft },
+  input: { backgroundColor: C.card, fontSize: 16 },
+  inputMultiline: { minHeight: 100 },
+  helper: { paddingHorizontal: 0 },
+  hintRow: { flexDirection: "row", justifyContent: "space-between", gap: S.sm },
+  hint: { fontSize: 12, lineHeight: 17, color: C.muted, flexShrink: 1 },
+  readOnly: { minHeight: 52, borderRadius: R.input, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "center", paddingHorizontal: S.md },
+  readOnlyText: { fontSize: 16, color: C.inkSoft },
 
-  /* Skills */
-  chipsContainer: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginTop: 10,
-    minHeight: 32,
-  },
-  chip: {
-    backgroundColor: C.soft,
-    borderColor: C.line,
-    borderWidth: 1,
-    borderRadius: 8,
-  },
-  chipText: {
-    fontSize: 12,
-    color: C.ink,
-    fontWeight: "500",
-  },
-  emptySkillsText: {
-    fontSize: 12,
-    color: C.muted,
-  },
+  eduBlock: { gap: 6, paddingTop: S.sm, borderTopWidth: 1, borderTopColor: C.soft },
+  eduTitle: { fontSize: 15, fontWeight: "600", color: C.ink },
+  eduNote: { fontSize: 13, lineHeight: 18, color: C.muted },
 
-  /* Resume Banners */
-  resumeActiveBanner: {
-    gap: 4,
-    backgroundColor: C.successSoft,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 4,
-  },
-  resumeBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  liveIndicator: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: C.success,
-  },
-  resumeBannerLabel: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: C.success,
-    letterSpacing: 0.5,
-  },
-  resumeBannerLink: {
-    fontSize: 12,
-    color: C.accent,
-    textDecorationLine: "underline",
-  },
-  resumeMissingBanner: {
-    backgroundColor: C.warningSoft,
-    borderWidth: 1,
-    borderColor: C.line,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 4,
-  },
-  resumeMissingText: {
-    fontSize: 13,
-    color: C.warning,
-    fontWeight: "500",
-    lineHeight: 18,
-  },
-  resumeBtn: {
-    borderRadius: 10,
-    borderColor: C.line,
-  },
-  resumeBtnContent: {
-    minHeight: 46,
-  },
-  helperText: {
-    fontSize: 11,
-    color: C.muted,
-    paddingHorizontal: 0,
-    marginTop: 4,
-  },
+  choiceRow: { flexDirection: "row", flexWrap: "wrap", gap: S.sm },
+  choice: { minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: 16, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
+  choiceSelected: { backgroundColor: C.navy, borderColor: C.navy },
+  choiceText: { fontSize: 14, fontWeight: "500", color: C.inkSoft },
+  choiceTextSelected: { color: C.onAccent, fontWeight: "600" },
 
-  /* Bottom Sticky Action Bar */
-  footerContainer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: C.card,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  footerInner: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  footerState: {
-    flex: 1,
-  },
-  footerStateLabel: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: C.muted,
-  },
-  saveButton: {
-    borderRadius: 10,
-    minWidth: 140,
-  },
-  saveButtonContent: {
-    paddingVertical: 4,
-    minHeight: 44,
-  },
+  chipsContainer: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10, minHeight: 32 },
+  chip: { backgroundColor: C.soft, borderColor: C.line, borderWidth: 1, borderRadius: R.chip },
+  chipText: { fontSize: 13, color: C.ink, fontWeight: "500" },
+  emptySkillsText: { fontSize: 13, color: C.muted },
+
+  resumeActiveBanner: { minHeight: TOUCH, flexDirection: "row", alignItems: "center", gap: S.sm, backgroundColor: C.successSoft, borderWidth: 1, borderColor: C.line, borderRadius: R.input, paddingHorizontal: S.md },
+  liveIndicator: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.success },
+  resumeBannerText: { flex: 1, fontSize: 14, fontWeight: "600", color: C.success },
+  resumeBannerLink: { fontSize: 14, fontWeight: "600", color: C.accent },
+  resumeMissingBanner: { backgroundColor: C.warningSoft, borderWidth: 1, borderColor: C.line, borderRadius: R.input, padding: S.md },
+  resumeMissingText: { fontSize: 13, color: C.warning, fontWeight: "500", lineHeight: 18 },
+  resumeBtn: { borderRadius: R.button, borderColor: C.line },
+  resumeBtnContent: { minHeight: 46 },
+
+  footerContainer: { position: "absolute", bottom: 0, left: 0, right: 0, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line, paddingVertical: S.md, paddingHorizontal: S.lg },
+  footerInner: { width: "100%", maxWidth: 720, alignSelf: "center", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: S.md },
+  footerStateLabel: { flex: 1, fontSize: 13, fontWeight: "500", color: C.muted },
+  saveButton: { borderRadius: R.button, minWidth: 140 },
+  saveButtonContent: { paddingVertical: 4, minHeight: TOUCH },
 });

@@ -20,8 +20,9 @@ const inputStyle = (hasError: boolean): React.CSSProperties => ({
 });
 
 /** Web: the browser calendar via <input type="date">, past days disabled with `min`. */
-export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, minimumDate, optional, error }) => {
+export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, minimumDate, maximumDate, optional, error }) => {
   const min = toYMD(minimumDate ?? new Date());
+  const max = maximumDate ? toYMD(maximumDate) : undefined;
   return (
     <View style={styles.wrap}>
       <View style={styles.labelRow}>
@@ -39,6 +40,7 @@ export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, mi
         type="date"
         value={value}
         min={min}
+        max={max}
         aria-label={label}
         aria-invalid={!!error}
         onChange={(e) => onChange(e.target.value)}

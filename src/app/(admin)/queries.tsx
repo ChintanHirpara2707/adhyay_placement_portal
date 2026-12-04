@@ -180,7 +180,7 @@ export default function AdminQueriesScreen() {
                         activeOutlineColor={C.accent}
                       />
                       <View style={styles.row}>
-                        <Button mode="contained" icon="check" onPress={() => resolve(item)} loading={busyId === item.id} disabled={busyId !== null} buttonColor={C.accent} textColor="#FFFFFF" style={styles.btn} contentStyle={styles.btnContent}>
+                        <Button mode="contained" icon="check" onPress={() => resolve(item)} loading={busyId === item.id} disabled={busyId !== null} buttonColor={C.accent} textColor={C.onAccent} style={styles.btn} contentStyle={styles.btnContent}>
                           Reply & resolve
                         </Button>
                         <Button mode="outlined" onPress={() => setOpenId(null)} disabled={busyId !== null} textColor={C.muted} style={[styles.btn, { borderColor: C.line }]} contentStyle={styles.btnContent}>

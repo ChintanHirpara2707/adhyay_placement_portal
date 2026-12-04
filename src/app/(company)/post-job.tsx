@@ -43,6 +43,11 @@ const postJobSchema = z.object({
   bond_years: z.string().trim().max(50).optional().default(''),
   location: z.string().trim().max(255).optional().default(''),
   round_dates: z.array(z.string()).optional().default([]),
+  // Optional minimum marks: blank = no requirement (saved as NULL, never 0).
+  min_ssc_percentage: z.string().trim().optional().default(''),
+  min_hsc_percentage: z.string().trim().optional().default(''),
+  min_graduation_cgpa: z.string().trim().optional().default(''),
+  min_last_sem_spi: z.string().trim().optional().default(''),
 }).refine((v) => v.round_names.filter((s) => s.trim() !== '').length === v.total_rounds, {
   message: 'Name every round — one name per round',
   path: ['round_names'],
@@ -55,7 +60,27 @@ const postJobSchema = z.object({
 }).refine((v) => (v.bond_years ?? '').trim() === '' || (!Number.isNaN(Number(v.bond_years)) && Number(v.bond_years) >= 0), {
   message: 'Bond years must be a number',
   path: ['bond_years'],
+}).superRefine((v, ctx) => {
+  const pct = (key: 'min_ssc_percentage' | 'min_hsc_percentage', label: string) => {
+    const raw = (v[key] ?? '').trim();
+    if (raw && !(/^\d{1,3}(\.\d{1,2})?$/.test(raw) && Number(raw) <= 100)) {
+      ctx.addIssue({ code: 'custom', path: [key], message: `${label} must be a number from 0 to 100, or blank for no requirement` });
+    }
+  };
+  pct('min_ssc_percentage', 'Minimum SSC %');
+  pct('min_hsc_percentage', 'Minimum HSC %');
+  const ten = (key: 'min_graduation_cgpa' | 'min_last_sem_spi', label: string) => {
+    const raw = (v[key] ?? '').trim();
+    if (raw && !(/^\d{1,2}(\.\d{1,2})?$/.test(raw) && Number(raw) <= 10)) {
+      ctx.addIssue({ code: 'custom', path: [key], message: `${label} must be a number from 0 to 10, or blank for no requirement` });
+    }
+  };
+  ten('min_graduation_cgpa', "Minimum bachelor's CGPA");
+  ten('min_last_sem_spi', 'Minimum SPI');
 });
+
+/** Blank -> null (no requirement), otherwise the number. */
+const optionalNumber = (v: string | undefined) => ((v ?? '').trim() === '' ? null : Number((v ?? '').trim()));
 
 type PostJobFormData = z.infer<typeof postJobSchema>;
 
@@ -109,6 +134,10 @@ export default function PostJobScreen() {
       bond_years: '',
       location: '',
       round_dates: [''],
+      min_ssc_percentage: '',
+      min_hsc_percentage: '',
+      min_graduation_cgpa: '',
+      min_last_sem_spi: '',
     },
   });
 
@@ -186,6 +215,10 @@ export default function PostJobScreen() {
           bond_years: bondVal,
           location: locationVal,
           round_dates: roundDates,
+          min_ssc_percentage: optionalNumber(data.min_ssc_percentage),
+          min_hsc_percentage: optionalNumber(data.min_hsc_percentage),
+          min_graduation_cgpa: optionalNumber(data.min_graduation_cgpa),
+          min_last_sem_spi: optionalNumber(data.min_last_sem_spi),
         })
         .select('id');
 
@@ -309,10 +342,28 @@ export default function PostJobScreen() {
 
             <Controller
               control={control}
+              name="deadline"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <View style={styles.inputContainer}>
+                  <DateField
+                    label="Application deadline"
+                    value={value}
+                    onChange={onChange}
+                    error={errors.deadline?.message}
+                  />
+                </View>
+              )}
+            />
+
+            <View style={styles.checkboxSection}>
+              <Text style={styles.checkboxSectionTitle}>Eligibility</Text>
+              <Text style={styles.criteriaHint}>Leave blank for no requirement. Students who do not meet a set value cannot register.</Text>
+            <Controller
+              control={control}
               name="min_cgpa"
               render={({ field: { onChange, onBlur, value } }) => (
                 <View style={styles.inputContainer}>
-                  <Text style={styles.inputLabel}>Minimum CGPA Required</Text>
+                  <Text style={styles.inputLabel}>Minimum CGPA</Text>
                   <TextInput
                     mode="outlined"
                     keyboardType="numeric"
@@ -334,20 +385,122 @@ export default function PostJobScreen() {
               )}
             />
 
-            <Controller
-              control={control}
-              name="deadline"
-              render={({ field: { onChange, onBlur, value } }) => (
-                <View style={styles.inputContainer}>
-                  <DateField
-                    label="Application deadline"
-                    value={value}
-                    onChange={onChange}
-                    error={errors.deadline?.message}
-                  />
-                </View>
-              )}
-            />
+              <View style={styles.criteriaGrid}>
+                <Controller
+                  control={control}
+                  name="min_ssc_percentage"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.criteriaCol}>
+                      <Text style={styles.inputLabel}>Minimum SSC %</Text>
+                      <TextInput
+                        mode="outlined"
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 60"
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        value={value ?? ''}
+                        error={!!errors.min_ssc_percentage}
+                        style={styles.input}
+                        outlineColor={C.line}
+                        activeOutlineColor={C.accent}
+                        outlineStyle={{ borderRadius: 10, borderWidth: 1 }}
+                        accessibilityLabel="Minimum SSC %"
+                      />
+                      {errors.min_ssc_percentage && (
+                        <HelperText type="error" visible style={styles.errorText}>
+                          {errors.min_ssc_percentage.message}
+                        </HelperText>
+                      )}
+                    </View>
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="min_hsc_percentage"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.criteriaCol}>
+                      <Text style={styles.inputLabel}>Minimum HSC %</Text>
+                      <TextInput
+                        mode="outlined"
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 60"
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        value={value ?? ''}
+                        error={!!errors.min_hsc_percentage}
+                        style={styles.input}
+                        outlineColor={C.line}
+                        activeOutlineColor={C.accent}
+                        outlineStyle={{ borderRadius: 10, borderWidth: 1 }}
+                        accessibilityLabel="Minimum HSC %"
+                      />
+                      {errors.min_hsc_percentage && (
+                        <HelperText type="error" visible style={styles.errorText}>
+                          {errors.min_hsc_percentage.message}
+                        </HelperText>
+                      )}
+                    </View>
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="min_graduation_cgpa"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.criteriaCol}>
+                      <Text style={styles.inputLabel}>Minimum bachelor's CGPA</Text>
+                      <TextInput
+                        mode="outlined"
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 6.5"
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        value={value ?? ''}
+                        error={!!errors.min_graduation_cgpa}
+                        style={styles.input}
+                        outlineColor={C.line}
+                        activeOutlineColor={C.accent}
+                        outlineStyle={{ borderRadius: 10, borderWidth: 1 }}
+                        accessibilityLabel="Minimum bachelor's CGPA"
+                      />
+                      {errors.min_graduation_cgpa && (
+                        <HelperText type="error" visible style={styles.errorText}>
+                          {errors.min_graduation_cgpa.message}
+                        </HelperText>
+                      )}
+                    </View>
+                  )}
+                />
+                <Controller
+                  control={control}
+                  name="min_last_sem_spi"
+                  render={({ field: { onChange, onBlur, value } }) => (
+                    <View style={styles.criteriaCol}>
+                      <Text style={styles.inputLabel}>Minimum last-semester SPI</Text>
+                      <TextInput
+                        mode="outlined"
+                        keyboardType="decimal-pad"
+                        placeholder="e.g. 6.5"
+                        onBlur={onBlur}
+                        onChangeText={onChange}
+                        value={value ?? ''}
+                        error={!!errors.min_last_sem_spi}
+                        style={styles.input}
+                        outlineColor={C.line}
+                        activeOutlineColor={C.accent}
+                        outlineStyle={{ borderRadius: 10, borderWidth: 1 }}
+                        accessibilityLabel="Minimum last-semester SPI"
+                      />
+                      {errors.min_last_sem_spi && (
+                        <HelperText type="error" visible style={styles.errorText}>
+                          {errors.min_last_sem_spi.message}
+                        </HelperText>
+                      )}
+                    </View>
+                  )}
+                />
+              </View>
+              <Text style={styles.criteriaHint}>Bachelor's CGPA applies only to postgraduate students (MCA, MSc.IT, MSc.CS); undergraduates cannot meet it.</Text>
+            </View>
 
             <View style={styles.switchContainer}>
               <Text style={styles.switchLabel}>Backlogs Allowed</Text>
@@ -585,7 +738,7 @@ export default function PostJobScreen() {
               style={styles.button}
               contentStyle={styles.buttonContent}
               buttonColor={C.accent}
-              textColor="#FFFFFF"
+              textColor={C.onAccent}
             >
               Publish Job Posting
             </Button>
@@ -598,6 +751,9 @@ export default function PostJobScreen() {
 }
 
 const styles = StyleSheet.create({
+  criteriaGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  criteriaCol: { flexGrow: 1, flexBasis: 160, minWidth: 140 },
+  criteriaHint: { fontSize: 13, lineHeight: 18, color: C.muted, marginBottom: 8 },
   container: {
     flex: 1,
     backgroundColor: C.paper,

@@ -299,7 +299,7 @@ export default function ApplicationsScreen() {
                           loading={offerBusyId === item.id}
                           disabled={offerBusyId !== null}
                           buttonColor={offerDraft.choice === 'accepted' ? C.success : C.danger}
-                          textColor="#FFFFFF"
+                          textColor={C.onAccent}
                           style={styles.offerBtn}
                           contentStyle={styles.withdrawContent}
                         >
@@ -323,7 +323,7 @@ export default function ApplicationsScreen() {
                         mode="contained"
                         onPress={() => setOfferDraft({ id: item.id, choice: 'accepted', reason: '' })}
                         buttonColor={C.success}
-                        textColor="#FFFFFF"
+                        textColor={C.onAccent}
                         style={styles.offerBtn}
                         contentStyle={styles.withdrawContent}
                       >

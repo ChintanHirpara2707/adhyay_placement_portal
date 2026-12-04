@@ -113,7 +113,7 @@ function PipelineCard({ compact }: { compact: boolean }) {
                     <MaterialCommunityIcons
                       name="check"
                       size={14}
-                      color="#fff"
+                      color={C.onAccent}
                     />
                   )}
                   {step.state === "active" && <View style={styles.stepInner} />}
@@ -276,7 +276,7 @@ function LandingPage() {
               <MaterialCommunityIcons
                 name="arrow-right"
                 size={18}
-                color="#fff"
+                color={C.onAccent}
               />
             </TouchableOpacity>
           </MotiView>
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginTop: 6,
   },
-  btnInkText: { fontSize: 16, fontWeight: "700", color: "#fff" },
+  btnInkText: { fontSize: 16, fontWeight: "700", color: C.onAccent },
 
   /* Pipeline card */
   pipelineCard: {
@@ -810,7 +810,7 @@ const styles = StyleSheet.create({
     width: 360,
     height: 360,
     borderRadius: 180,
-    backgroundColor: "rgba(31, 91, 255, 0.32)",
+    backgroundColor: C.accentGlow,
   },
   ctaEyebrow: {
     fontSize: 12,
@@ -841,7 +841,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  btnPrimaryText: { fontSize: 16, fontWeight: "600", color: "#FFFFFF" },
+  btnPrimaryText: { fontSize: 16, fontWeight: "600", color: C.onAccent },
   ctaLink: { minHeight: 44, justifyContent: "center" },
   ctaLinkText: { fontSize: 14, color: C.muted, textAlign: "center" },
   ctaLinkStrong: {

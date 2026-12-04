@@ -152,7 +152,6 @@ export default function LoginScreen() {
 
       if (authData?.user) {
         const loginId = authData.user.id;
-        console.log("[login] signed in user id:", loginId);
         const { data: dbUser, error: dbError } = await supabase
           .from("users")
           .select("role")
@@ -169,12 +168,6 @@ export default function LoginScreen() {
         }
 
         let userRole = dbUser?.role as string | null | undefined;
-        console.log(
-          "[login] fetched role value:",
-          userRole,
-          "for user:",
-          loginId,
-        );
 
         // Rows are created by the handle_new_user DB trigger at signup.
         // If still missing, the trigger isn't installed — no client write
@@ -409,7 +402,7 @@ export default function LoginScreen() {
                   contentStyle={styles.buttonContent}
                   labelStyle={styles.buttonLabel}
                   buttonColor={C.accent}
-                  textColor="#FFFFFF"
+                  textColor={C.onAccent}
                 >
                   Sign In
                 </Button>

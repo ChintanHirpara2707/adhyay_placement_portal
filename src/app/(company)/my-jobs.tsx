@@ -119,7 +119,7 @@ export default function CompanyMyJobsScreen() {
               title="No postings yet"
               hint="Create your first job posting to start receiving applications."
               action={
-                <Button mode="contained" onPress={() => nav.push('/(company)/post-job' as any)} style={styles.postButton} buttonColor={C.accent} textColor="#FFFFFF">
+                <Button mode="contained" onPress={() => nav.push('/(company)/post-job' as any)} style={styles.postButton} buttonColor={C.accent} textColor={C.onAccent}>
                   Create Your First Job Posting
                 </Button>
               }
@@ -127,7 +127,7 @@ export default function CompanyMyJobsScreen() {
           }
         />
       )}
-      <FAB icon="plus" accessibilityLabel="Post a new job" style={styles.fab} color="#FFFFFF" onPress={() => nav.push('/(company)/post-job' as any)} />
+      <FAB icon="plus" accessibilityLabel="Post a new job" style={styles.fab} color={C.onAccent} onPress={() => nav.push('/(company)/post-job' as any)} />
     </View>
   );
 }

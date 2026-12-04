@@ -8,7 +8,7 @@ import { DateFieldProps, TimeFieldProps } from './dateFieldTypes';
 
 type Mode = 'date' | 'time';
 
-function useNativePicker(mode: Mode, current: Date, onPicked: (d: Date) => void, minimumDate?: Date) {
+function useNativePicker(mode: Mode, current: Date, onPicked: (d: Date) => void, minimumDate?: Date, maximumDate?: Date) {
   const [iosOpen, setIosOpen] = useState(false);
 
   const open = () => {
@@ -18,6 +18,7 @@ function useNativePicker(mode: Mode, current: Date, onPicked: (d: Date) => void,
         value: current,
         mode,
         minimumDate,
+        maximumDate,
         is24Hour: false,
         onChange: (e: DateTimePickerEvent, d?: Date) => {
           if (e.type === 'set' && d) onPicked(d);
@@ -36,6 +37,7 @@ function useNativePicker(mode: Mode, current: Date, onPicked: (d: Date) => void,
           mode={mode}
           display={mode === 'date' ? 'inline' : 'spinner'}
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           themeVariant="light"
           onChange={(_e: DateTimePickerEvent, d?: Date) => d && onPicked(d)}
         />
@@ -55,10 +57,11 @@ const startOfToday = () => {
 };
 
 /** iOS / Android: tap the field to open the system calendar. The chosen day shows as "21 Dec 2026". */
-export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, minimumDate, optional, error, placeholder }) => {
+export const DateField: React.FC<DateFieldProps> = ({ label, value, onChange, minimumDate, maximumDate, optional, error, placeholder }) => {
   const min = minimumDate ?? startOfToday();
-  const current = fromYMD(value) ?? (min.getTime() > Date.now() ? min : new Date());
-  const { open, iosPicker } = useNativePicker('date', current, (d) => onChange(toYMD(d)), min);
+  const fallback = min.getTime() > Date.now() ? min : new Date();
+  const current = fromYMD(value) ?? (maximumDate && fallback > maximumDate ? maximumDate : fallback);
+  const { open, iosPicker } = useNativePicker('date', current, (d) => onChange(toYMD(d)), min, maximumDate);
   const text = formatLongDate(value);
 
   return (

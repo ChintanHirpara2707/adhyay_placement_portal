@@ -5,6 +5,8 @@ export interface DateFieldProps {
   onChange: (value: string) => void;
   /** Earliest selectable day. Defaults to today (past dates are blocked). */
   minimumDate?: Date;
+  /** Latest selectable day. No limit when omitted. */
+  maximumDate?: Date;
   /** Shows a Clear action and "(optional)" in the label. */
   optional?: boolean;
   error?: string;

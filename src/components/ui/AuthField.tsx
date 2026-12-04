@@ -44,7 +44,7 @@ export const AuthPrimaryButton: React.FC<{
       contentStyle={styles.btnContent}
       labelStyle={styles.btnLabel}
       buttonColor={C.accent}
-      textColor="#FFFFFF"
+      textColor={C.onAccent}
     >
       {title}
     </Button>

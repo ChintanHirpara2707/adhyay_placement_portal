@@ -151,7 +151,7 @@ export default function AdminBroadcastScreen() {
               options={BRANCHES.map((b) => ({ value: b, label: b }))}
             />
           ) : null}
-          <Button mode="contained" loading={sending} disabled={sending || !message.trim()} onPress={handleBroadcast} buttonColor={C.accent} textColor="#FFFFFF" style={styles.send} contentStyle={styles.sendContent} labelStyle={styles.sendLabel}>
+          <Button mode="contained" loading={sending} disabled={sending || !message.trim()} onPress={handleBroadcast} buttonColor={C.accent} textColor={C.onAccent} style={styles.send} contentStyle={styles.sendContent} labelStyle={styles.sendLabel}>
             Send Broadcast
           </Button>
         </Card>

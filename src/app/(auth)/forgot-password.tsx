@@ -65,7 +65,6 @@ export default function ForgotPasswordScreen() {
     setLoading(true);
     try {
       const email = data.email.trim().toLowerCase();
-      console.log('[forgot] sending OTP to:', email);
       // No redirectTo: we want an OTP code, not a magic link.
       const { error } = await supabase.auth.resetPasswordForEmail(email);
       if (error) {
@@ -76,7 +75,6 @@ export default function ForgotPasswordScreen() {
         }
         return;
       }
-      console.log('[forgot] OTP request accepted for:', email);
       setToast({ visible: true, message: 'OTP sent to your email.', type: 'success' });
       // Navigate immediately — do not gate the transition on an alert
       // dismissal (alerts behave inconsistently across web/native).

@@ -202,7 +202,7 @@ export default function CompanyDashboard() {
                       loading={resubmitting}
                       disabled={resubmitting}
                       buttonColor={C.accent}
-                      textColor="#FFFFFF"
+                      textColor={C.onAccent}
                       style={styles.checkBtn}
                     >
                       Resubmit for review
@@ -243,7 +243,7 @@ export default function CompanyDashboard() {
                 mode="contained"
                 icon="plus"
                 buttonColor={C.accent}
-                textColor="#FFFFFF"
+                textColor={C.onAccent}
                 style={styles.actionBtn}
                 contentStyle={styles.postBtnContent}
                 labelStyle={styles.postBtnLabel}

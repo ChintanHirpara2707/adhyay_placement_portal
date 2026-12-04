@@ -5,6 +5,7 @@ import { TopNavbar } from "@/components/TopNavbar";
 import { getInitials, parseDbDate } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { openResume } from "@/lib/resume";
+import { StudentDetails, STUDENT_DETAIL_COLUMNS } from "@/components/StudentDetails";
 import { useAuthStore } from "@/store/authStore";
 import { C } from "@/theme/design";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -77,6 +78,7 @@ export default function ApplicantDetailScreen() {
   const [scheduling, setScheduling] = useState(false);
   const [mode, setMode] = useState<"online" | "offline">("online");
   const [app, setApp] = useState<any>(null);
+  const [applicantEmail, setApplicantEmail] = useState<string | null>(null);
   const [roundInterviews, setRoundInterviews] = useState<any[]>([]);
   const [marking, setMarking] = useState(false);
   const [changeNote, setChangeNote] = useState(""); // optional reason sent with a reschedule / cancellation
@@ -107,7 +109,7 @@ export default function ApplicantDetailScreen() {
       const { data, error } = await supabase
         .from("applications")
         .select(
-          "id, status, applied_at, job_id, student_id, current_round, offer_response, offer_reason, students(full_name, branch, cgpa, phone, skills, resume_url), job_postings!inner(id, title, company_id, total_rounds, round_names, round_dates, companies(company_name))",
+          `id, status, applied_at, job_id, student_id, current_round, offer_response, offer_reason, students(${STUDENT_DETAIL_COLUMNS}), job_postings!inner(id, title, company_id, total_rounds, round_names, round_dates, companies(company_name))`,
         )
         .eq("id", id)
         .maybeSingle();
@@ -123,6 +125,14 @@ export default function ApplicantDetailScreen() {
         return;
       }
       setApp(data);
+      // Login e-mail: only returned for a company that owns a drive this student registered for.
+      const { data: email, error: emailError } = await supabase.rpc("get_applicant_contact", { p_student: (data as any).student_id });
+      if (emailError) {
+        if (__DEV__) console.warn("[applicant] get_applicant_contact:", emailError.message);
+        setApplicantEmail(null);
+      } else {
+        setApplicantEmail(typeof email === "string" ? email : null);
+      }
       // Default the schedule form to the student's current round.
       setValue("round_number", (data as any).current_round ?? 1, { shouldValidate: false });
       // Suggest the announced round date (company can still adjust it).
@@ -574,6 +584,12 @@ export default function ApplicantDetailScreen() {
                   </View>
                 </View>
 
+                {/* Student details (everything except the address, which companies never see) */}
+                <View style={styles.detailsSection}>
+                  <Text style={styles.detailsTitle}>Student details</Text>
+                  <StudentDetails student={student} email={applicantEmail} />
+                </View>
+
                 {/* Skills */}
                 {Array.isArray(student?.skills) && student.skills.length > 0 ? (
                   <View style={styles.skillsSection}>
@@ -686,7 +702,7 @@ export default function ApplicantDetailScreen() {
                       disabled={marking}
                       onPress={handleMarkSelected}
                       buttonColor={C.success}
-                      textColor="#FFFFFF"
+                      textColor={C.onAccent}
                       style={styles.markBtn}
                       contentStyle={styles.markBtnContent}
                     >
@@ -917,7 +933,7 @@ export default function ApplicantDetailScreen() {
                     ),
                   )}
                   buttonColor={C.accent}
-                  textColor="#FFFFFF"
+                  textColor={C.onAccent}
                   style={styles.submit}
                   contentStyle={styles.submitContent}
                 >
@@ -1053,6 +1069,15 @@ const styles = StyleSheet.create({
   statVal: {
     fontSize: 14,
     fontWeight: "600",
+    color: C.ink,
+  },
+  detailsSection: {
+    gap: 12,
+    marginTop: 8,
+  },
+  detailsTitle: {
+    fontSize: 17,
+    fontWeight: "700",
     color: C.ink,
   },
   skillsSection: {

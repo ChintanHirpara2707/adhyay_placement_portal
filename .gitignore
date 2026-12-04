@@ -48,3 +48,19 @@ example
 # generated native folders
 /ios
 /android
+
+# demo video builder (local logins, generated media)
+demo-video/.env
+demo-video/node_modules/
+demo-video/work/
+demo-video/out/
+
+# launch film (local logins, generated media, downloaded references)
+launch-film/.env
+launch-film/node_modules/
+launch-film/work/
+launch-film/out/
+launch-film/refs/
+
+# Windows folder settings
+desktop.ini

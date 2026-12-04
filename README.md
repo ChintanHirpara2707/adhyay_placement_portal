@@ -23,7 +23,8 @@ MSc IT project, LJ University.
 ## Features
 
 ### Student
-- Sign up with email or Google (with Terms / Privacy consent), then complete a profile: branch, CGPA, backlogs, skills, phone
+- Sign up with email or Google (with Terms / Privacy consent), then complete a profile: basic information (enrollment number, mobile, gender, date of birth), past education (SSC, HSC, and graduation for postgraduate degrees), pursuing degree (degree picker, batch, semester, CGPA, last-semester SPI, current and past backlogs), an optional private address and "about you", skills
+- A profile must be complete before the student can register for any drive; the feed, dashboard and drive page say exactly what is missing
 - **Resume as a PDF upload** (private storage, PDF only, up to 5 MB) and a one-page **Download CV** generated from the profile
 - Job feed with only the drives the student is eligible for, search, deadline sorting and urgency colours
 - Save drives or mark them "Not interested"; both sync across devices
@@ -38,7 +39,8 @@ MSc IT project, LJ University.
 ### Company
 - Registration, then admin approval before posting; a rejected company sees the reason and can resubmit
 - Company logo upload (shown in the student feed)
-- Post drives with eligibility rules and a multi-round pipeline (round names and dates)
+- Post drives with eligibility rules (minimum CGPA, SSC %, HSC %, bachelor CGPA, last-semester SPI; blank = no requirement) and a multi-round pipeline (round names and dates)
+- Applicant detail shows the full student profile and login email (never the address)
 - Applicant list with shortlist / reject; the student is notified automatically
 - Schedule, reschedule or cancel interviews per round, then mark each round Selected / Rejected
 - Rounds advance automatically; the final round marks the student as selected
@@ -103,13 +105,18 @@ web/              separate Vite prototype (not the deployed app)
 ```
 users                       id, email, role (student | company | admin), created_at, consent_at
 students                    id, full_name, branch, cgpa, backlog_count, resume_url, skills[], phone,
-                            debarred, debar_reason
+                            debarred, debar_reason, enrollment_number (unique, case-insensitive),
+                            gender, date_of_birth, batch_year, semester, past_backlogs, last_sem_spi,
+                            ssc_year, ssc_percentage, hsc_year, hsc_percentage,
+                            graduation_year, graduation_cgpa (bachelor CGPA 0-10, postgraduate only), about
+student_private             student_id, address, updated_at   (only the student and the admin can read it)
 companies                   id, company_name, description, website, approved, logo_url,
                             rejection_reason, debarred, debar_reason
 job_postings                id, company_id, title, description, ctc, min_cgpa, eligible_branches[],
                             backlog_allowed, deadline, status (open | closed), created_at,
                             total_rounds, round_names[], round_dates[], job_profiles[],
-                            stipend, bond_years, location
+                            stipend, bond_years, location, min_ssc_percentage, min_hsc_percentage,
+                            min_graduation_cgpa, min_last_sem_spi   (NULL = no requirement)
 applications                id, student_id, job_id, status, applied_at, current_round,
                             offer_response (pending | accepted | declined), offer_reason, offer_responded_at
 interviews                  id, application_id, round_number, date_time, mode, notes, result,
@@ -159,6 +166,10 @@ Open the Supabase **SQL Editor** and run, in this order:
 8. `supabase/17-admin-users-read.sql`
 9. `supabase/18-security-fixes.sql` (stricter RLS for registrations, notifications and job postings). Test it on a copy of the database first; the file ends with verification queries and a test checklist.
 10. `supabase/19-followups.sql` (run after 18: reminders skip debarred students, plus a check for old drives with no eligible branches).
+11. `supabase/20-student-profile-columns.sql` (additive: new profile columns, private address table, drive minimum marks, `get_applicant_contact()`). Safe to run before deploying the new app.
+12. Deploy the new app and give students time to complete their profile.
+13. `supabase/21-eligibility-rules.sql` (run LAST: one eligibility rule, `student_meets_job()`, used by registrations and reminders; it blocks students with an incomplete profile from registering).
+14. `supabase/22-company-student-access.sql` (any time after 20: a company can read only the students who applied to its drives). Ends with verification queries, a checklist and a one-line rollback.
 
 Every file is idempotent. Run `notify pgrst, 'reload schema';` after any schema change.
 

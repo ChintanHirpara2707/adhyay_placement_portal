@@ -124,7 +124,7 @@ export const SkeletonList: React.FC<{ count?: number; variant?: SkeletonVariant 
 
 const styles = StyleSheet.create({
   bar: { backgroundColor: C.line, overflow: 'hidden' },
-  band: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: 'rgba(255,255,255,0.6)' },
+  band: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: C.shimmer },
   list: { gap: 12 },
   card: { backgroundColor: C.card, borderRadius: R.card, borderWidth: 1, borderColor: C.line, padding: 16, gap: 10 },
   cardCompact: { padding: 14, gap: 8 },

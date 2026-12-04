@@ -58,7 +58,6 @@ export default function VerifyOtpScreen() {
   });
 
   useEffect(() => {
-    console.log('[reset] verify screen mounted, email param:', JSON.stringify(email ?? null));
     if (!email) {
       setSubmitError('No email was provided. Go back and request a new OTP.');
     }
@@ -86,7 +85,6 @@ export default function VerifyOtpScreen() {
     if (isSubmitting) return;
     setSubmitError(null);
     const normalizedEmail = String(email ?? '').trim().toLowerCase();
-    console.log('[reset] submit attempt for:', normalizedEmail, '| otp length:', data.otp.trim().length);
     if (!normalizedEmail) {
       fail('No email was provided. Go back and request a new OTP.');
       return;

@@ -36,6 +36,15 @@ export const C = {
   teal: '#0F766E',
   tealSoft: '#F0FDFA',
   amber: '#F59E0B', // progress / highlight fills (never text)
+
+  // On filled colour (text / icons on accent, navy, danger or success fills)
+  onAccent: '#FFFFFF',
+  onAccentTrack: 'rgba(255,255,255,0.35)', // spinner track on filled buttons
+
+  // Overlays
+  scrim: 'rgba(17,24,39,0.45)', // modal / sheet backdrop
+  shimmer: 'rgba(255,255,255,0.6)', // skeleton + intro shine band
+  accentGlow: 'rgba(31,91,255,0.32)', // landing hero glow
 };
 
 /** logo.png is 1859x670 (emblem + Devanagari wordmark), so width = height * LOGO_RATIO. */

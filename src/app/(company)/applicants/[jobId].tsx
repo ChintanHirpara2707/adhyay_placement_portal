@@ -257,7 +257,7 @@ export default function JobApplicantsScreen() {
                       disabled={busyIds.includes(item.id)}
                       style={styles.shortlistBtn}
                       buttonColor={C.accent}
-                      textColor="#FFFFFF"
+                      textColor={C.onAccent}
                     >
                       Shortlist
                     </Button>

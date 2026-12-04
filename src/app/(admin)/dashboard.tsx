@@ -159,7 +159,7 @@ export default function AdminDashboardScreen() {
               mode="contained"
               icon="check-decagram-outline"
               buttonColor={C.accent}
-              textColor="#FFFFFF"
+              textColor={C.onAccent}
               style={styles.actionBtn}
               contentStyle={styles.actionContent}
               onPress={() => nav.push('/(admin)/approvals' as any)}

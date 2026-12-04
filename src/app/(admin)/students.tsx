@@ -18,6 +18,8 @@ import { DataTable } from '@/components/ui/DataTable';
 import { PagedFooter } from '@/components/ui/PagedFooter';
 import { StatusChip, EmptyState, PageHeader, FilterChips, pageColumn } from '@/components/ui/kit';
 import { BRANCHES } from '@/constants/branches';
+import { StudentDetails, STUDENT_DETAIL_COLUMNS } from '@/components/StudentDetails';
+import { ActivityIndicator, Text as PaperText } from 'react-native-paper';
 import { hasActiveStudentFilters, parseMinCgpa, PlacedFilter, sanitizeSearchTerm, StudentFilters } from '@/lib/adminFilters';
 
 // One row of the `admin_student_list` view (supabase/16-master.sql): students + email + placed flag + application count.
@@ -36,6 +38,7 @@ interface Student {
   registered_at: string | null;
   placed: boolean;
   app_count: number;
+  enrollment_number?: string | null;
 }
 
 export default function StudentsScreen() {
@@ -61,7 +64,7 @@ export default function StudentsScreen() {
       async (from, to) => {
         let q = supabase.from('admin_student_list').select('*', { count: 'exact' });
         const term = sanitizeSearchTerm(debouncedQuery);
-        if (term) q = q.or(`full_name.ilike.%${term}%,branch.ilike.%${term}%,email.ilike.%${term}%`);
+        if (term) q = q.or(`full_name.ilike.%${term}%,branch.ilike.%${term}%,email.ilike.%${term}%,enrollment_number.ilike.%${term}%`);
         if (branchFilter !== 'all') q = q.eq('branch', branchFilter);
         const min = parseMinCgpa(debouncedCgpa);
         if (min !== null) q = q.gte('cgpa', min);
@@ -106,6 +109,34 @@ export default function StudentsScreen() {
 
   useEffect(() => {
     if (selectedId) loadHistory(selectedId);
+  }, [selectedId]);
+
+  // Full profile (all fields) + private address for the selected student. Admin-only RLS allows both.
+  const [profile, setProfile] = useState<{ student: any; address: string | null } | null | 'loading' | 'error'>(null);
+  useEffect(() => {
+    if (!selectedId) {
+      setProfile(null);
+      return;
+    }
+    let cancelled = false;
+    setProfile('loading');
+    (async () => {
+      const [st, priv] = await Promise.all([
+        supabase.from('students').select(STUDENT_DETAIL_COLUMNS).eq('id', selectedId).maybeSingle(),
+        supabase.from('student_private').select('address').eq('student_id', selectedId).maybeSingle(),
+      ]);
+      if (cancelled) return;
+      if (st.error) {
+        setProfile('error');
+        showAlert('Could not load the full profile', st.error.message);
+        return;
+      }
+      if (priv.error && __DEV__) console.warn('[admin students] student_private:', priv.error.message);
+      setProfile({ student: st.data, address: priv.error ? null : priv.data?.address ?? null });
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId]);
 
   const runAction = async (kind: 'debar' | 'remove', fn: () => Promise<void>, done: () => void) => {
@@ -185,6 +216,7 @@ export default function StudentsScreen() {
           ]}
           fields={[
             { label: 'Student ID', value: selected.id },
+            { label: 'Enrollment number', value: selected.enrollment_number ?? null },
             { label: 'Email', value: selected.email },
             { label: 'Phone', value: selected.phone },
             { label: 'Branch', value: selected.branch },
@@ -202,6 +234,15 @@ export default function StudentsScreen() {
           onBack={() => setSelectedId(null)}
           onToggleDebar={(reason) => toggleDebar(selected, reason)}
           onRemove={() => removeStudent(selected)}
+          extra={
+            profile === 'loading' || profile === null ? (
+              <ActivityIndicator accessibilityLabel="Loading full profile" />
+            ) : profile === 'error' ? (
+              <PaperText style={{ color: C.danger }}>The full profile could not be loaded. Go back and open the student again.</PaperText>
+            ) : (
+              <StudentDetails student={profile.student} email={selected.email} address={profile.address} showAddress />
+            )
+          }
         />
       </View>
     );
@@ -228,7 +269,7 @@ export default function StudentsScreen() {
       />
       <View style={styles.searchBarContainer}>
         <TextInput
-          placeholder="Search by name, email or branch"
+          placeholder="Search by name, email, branch or enrollment no."
           mode="outlined"
           value={searchQuery}
           onChangeText={setSearchQuery}

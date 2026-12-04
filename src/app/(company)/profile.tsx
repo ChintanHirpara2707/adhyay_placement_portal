@@ -220,7 +220,7 @@ export default function CompanyProfileScreen() {
               </View>
             )}
           />
-          <Button mode="contained" loading={saving} disabled={!isDirty || saving} onPress={handleSubmit(onSave, () => showAlert('Check the form', 'Fix the highlighted fields and save again.'))} buttonColor={C.accent} textColor="#FFFFFF" style={styles.save} contentStyle={styles.saveContent} labelStyle={styles.saveLabel}>
+          <Button mode="contained" loading={saving} disabled={!isDirty || saving} onPress={handleSubmit(onSave, () => showAlert('Check the form', 'Fix the highlighted fields and save again.'))} buttonColor={C.accent} textColor={C.onAccent} style={styles.save} contentStyle={styles.saveContent} labelStyle={styles.saveLabel}>
             Save Changes
           </Button>
         </Card>

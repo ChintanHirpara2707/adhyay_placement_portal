@@ -133,7 +133,6 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       const email = data.email.trim().toLowerCase();
-      console.log("[signup] selected role:", data.role);
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email,
         password: data.password,
@@ -161,14 +160,6 @@ export default function SignupScreen() {
 
       const userId = newUser.id;
       const hasSession = !!authData.session;
-      console.log(
-        "[signup] user id:",
-        userId,
-        "| active session:",
-        hasSession,
-        "| role:",
-        data.role,
-      );
 
       // Row creation lives in the DB trigger (handle_new_user), which reads
       // the role from auth metadata and bypasses RLS as security definer.
@@ -430,7 +421,7 @@ export default function SignupScreen() {
                   contentStyle={styles.buttonContent}
                   labelStyle={styles.buttonLabel}
                   buttonColor={C.accent}
-                  textColor="#FFFFFF"
+                  textColor={C.onAccent}
                 >
                   Sign Up
                 </Button>

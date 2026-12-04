@@ -148,5 +148,5 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.paper },
   // Below the native splash overlay (zIndex 1000) so the splash still covers app start.
-  overlay: { ...StyleSheet.absoluteFill, zIndex: 900, backgroundColor: '#FFFFFF' },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 900, backgroundColor: C.paper },
 });

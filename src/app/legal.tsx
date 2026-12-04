@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/AppButton';
 import { pageColumn } from '@/components/ui/kit';
 import { C } from '@/theme/design';
 
-const LAST_UPDATED = '13 November 2026';
+const LAST_UPDATED = '4 December 2026';
 
 interface Section {
   title: string;
@@ -76,7 +76,7 @@ const PRIVACY: Section[] = [
     title: '1. What we collect',
     body: [
       'Account: your email address and role (student, company or admin).',
-      'Students: name, branch, CGPA, backlogs, phone number, skills, your resume (PDF) and the details you enter for applications.',
+      'Students: name, enrollment number, mobile number, gender, date of birth, degree / department, batch, semester, CGPA, last-semester SPI, current and past backlogs, education marks (SSC, HSC and, for postgraduate students, graduation: year and bachelor CGPA), an optional address and "about you" text, skills, your resume (PDF) and the details you enter for applications.',
       'Companies: company name, description, website, logo and the drives you post.',
       'Activity: applications, interview schedules and notes, offer responses, notifications, saved or hidden drives, and messages you send to the placement cell.',
       'When you accept these terms we also record the time you did so.',
@@ -85,6 +85,7 @@ const PRIVACY: Section[] = [
   {
     title: '2. Why we use it',
     body: [
+      'To check eligibility: a drive can set minimum marks (CGPA, SSC, HSC, bachelor CGPA, last-semester SPI), and your profile must be complete before you can register.',
       'To run campus recruitment: show you drives you are eligible for, let companies review applicants, schedule interviews, record results and send you notifications and deadline reminders.',
       'To let the placement cell approve companies, answer questions, produce placement statistics and keep the process fair.',
     ],
@@ -93,7 +94,8 @@ const PRIVACY: Section[] = [
     title: '3. Who can see it',
     body: [
       'The placement cell can see all records.',
-      'A company can see the profile and resume of students who registered for that company\'s drives, and nothing about students who did not.',
+      'A company can see the profile and resume of students who registered for that company\'s drives, including education marks, date of birth, gender, enrollment number and login email, and nothing about students who did not.',
+      'Your address is never shown to companies. Only you and the placement cell can see it.',
       'Other students cannot see your profile, applications or resume. Company logos and drive details are visible to eligible students.',
       'We do not sell your data or use it for advertising.',
     ],

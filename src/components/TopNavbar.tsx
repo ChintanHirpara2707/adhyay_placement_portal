@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 4,
   },
-  badgeText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  badgeText: { color: C.onAccent, fontSize: 10, fontWeight: "700" },
   avatar: {
     width: 44,
     height: 44,
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: C.accentStrong, fontWeight: "700", fontSize: 14 },
   menuContent: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: C.paper,
     borderRadius: 12,
     marginTop: 8,
     borderWidth: 1,

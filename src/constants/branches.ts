@@ -10,3 +10,15 @@ export const BRANCH_GROUPS = [
 ] as const;
 
 export const BRANCHES: readonly string[] = BRANCH_GROUPS.flatMap((g) => g.items);
+
+/**
+ * Postgraduate degrees: students in these must also enter their graduation year and bachelor's CGPA.
+ * Mirrored in supabase/21-eligibility-rules.sql (student_meets_job). Change both together.
+ */
+export const POSTGRADUATE_BRANCHES: readonly string[] = BRANCH_GROUPS.find((g) => g.title === 'Postgraduate')?.items ?? [];
+
+/** True for MCA / MSc.IT / MSc.CS, ignoring case and surrounding spaces (same as the SQL). */
+export const isPostgraduate = (branch: string | null | undefined): boolean => {
+  const b = String(branch ?? '').trim().toLowerCase();
+  return !!b && POSTGRADUATE_BRANCHES.some((p) => p.toLowerCase() === b);
+};

@@ -32,21 +32,21 @@ export const AnimatedToast: React.FC<AnimatedToastProps> = ({
 
   const colors = {
     success: {
-      bg: '#ECFDF5',
+      bg: C.successSoft,
       border: C.success,
-      text: '#065F46',
+      text: C.success,
       icon: 'check-circle' as const,
     },
     error: {
-      bg: '#FEF2F2',
+      bg: C.dangerSoft,
       border: C.danger,
-      text: '#991B1B',
+      text: C.danger,
       icon: 'alert-circle' as const,
     },
     info: {
-      bg: '#EFF6FF',
+      bg: C.accentSoft,
       border: C.accent,
-      text: '#1E3A8A',
+      text: C.navy,
       icon: 'information' as const,
     },
   }[type];
@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: R.button,
     borderWidth: 1,
-    shadowColor: '#000',
+    shadowColor: C.ink,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 8,

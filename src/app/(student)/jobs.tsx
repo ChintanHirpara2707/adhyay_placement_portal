@@ -19,6 +19,8 @@ import { AnimatedPressable } from '@/components/AnimatedPressable';
 import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { StatusChip, EmptyState, PageHeader, FilterChips, pageColumn } from '@/components/ui/kit';
 import { formatCTC, formatDeadline, isDeadlineUrgent, parseDbDate } from '@/lib/format';
+import { checkEligibility } from '@/lib/eligibility';
+import { describeMissing, MissingField, missingRequiredFields, STUDENT_ELIGIBILITY_COLUMNS } from '@/lib/profileCompleteness';
 
 interface JobPosting {
   id: string;
@@ -42,13 +44,13 @@ export default function StudentJobsScreen() {
   const { loading, refreshing, error: loadError, begin, succeed, fail, end } = useLoadState('jobs');
   useScreenReady(!loading);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
-  const [profileIncomplete, setProfileIncomplete] = useState(false);
+  const [missingFields, setMissingFields] = useState<MissingField[]>([]);
   const [query, setQuery] = useState('');
 
   const fetchStudentProfile = async () => {
     const { data, error } = await supabase
       .from('students')
-      .select('cgpa, branch, backlog_count')
+      .select(STUDENT_ELIGIBILITY_COLUMNS)
       .eq('id', user!.id)
       .maybeSingle();
     if (error) throw error;
@@ -70,16 +72,10 @@ export default function StudentJobsScreen() {
     return new Set(((data as any[]) ?? []).map((a) => a.job_id));
   };
 
+  // Drives whose own criteria the student meets (shared rule: src/lib/eligibility.ts). An incomplete
+  // profile still sees them, with a banner; registration stays blocked until the profile is complete.
   const filterJobsByEligibility = (openJobs: any[], student: any) =>
-    openJobs.filter((job) => {
-      const cgpaOk = Number(student.cgpa) >= Number(job.min_cgpa ?? 0);
-      const sb = String(student.branch).trim().toLowerCase();
-      const branchOk =
-        Array.isArray(job.eligible_branches) &&
-        job.eligible_branches.some((b: string) => String(b).trim().toLowerCase() === sb);
-      const backlogOk = job.backlog_allowed || Number(student.backlog_count ?? 0) === 0;
-      return cgpaOk && branchOk && backlogOk;
-    });
+    openJobs.filter((job) => checkEligibility(student, job).criteriaMet);
 
   const sortJobsByDeadline = (list: any[]) =>
     [...list].sort((a, b) => parseDbDate(a.deadline).getTime() - parseDbDate(b.deadline).getTime());
@@ -92,13 +88,7 @@ export default function StudentJobsScreen() {
     if (!user) return;
     begin(isRefresh);try {
       const student = await fetchStudentProfile();
-      if (!student || student.cgpa == null || !student.branch) {
-        setProfileIncomplete(true);
-        setJobs([]);
-        succeed();
-        return;
-      }
-      setProfileIncomplete(false);
+      setMissingFields(missingRequiredFields(student));
       const [openJobs, appliedIds] = await Promise.all([fetchOpenJobs(), fetchExistingApplications(), loadPrefs(user.id)]);
       const filtered = filterJobsByEligibility(openJobs, student);
       const sorted = sortJobsByDeadline(filtered);
@@ -141,11 +131,11 @@ export default function StudentJobsScreen() {
     <View style={styles.container}>
       <TopNavbar title="Job Feed" subtitle="Eligible opportunities" />
       <Banner
-        visible={profileIncomplete}
-        actions={[{ label: 'Complete Profile', onPress: () => nav.push('/(student)/profile' as any) }]}
+        visible={missingFields.length > 0}
+        actions={[{ label: 'Complete profile', onPress: () => nav.push('/(student)/profile' as any) }]}
         icon="alert-circle"
       >
-        Your profile is incomplete. Add CGPA and branch to see matching jobs.
+        Complete your profile to register. Missing: {describeMissing(missingFields, 4)}.
       </Banner>
       <PageHeader title="Job feed" subtitle="Open drives you are eligible for." />
       <View style={styles.searchWrap}>

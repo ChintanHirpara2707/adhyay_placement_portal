@@ -19,6 +19,8 @@ import { StatSummary } from '@/components/StatSummary';
 import { ActivityFeedItem } from '@/components/ActivityFeedItem';
 import { formatCTC, formatDeadline, parseDbDate } from '@/lib/format';
 import { fetchStudentInterviews, splitInterviews } from '@/lib/interviews';
+import { checkEligibility, JOB_CRITERIA_COLUMNS } from '@/lib/eligibility';
+import { describeMissing, MissingField, profileCompletion, STUDENT_ELIGIBILITY_COLUMNS } from '@/lib/profileCompleteness';
 
 interface RecJob {
   id: string;
@@ -59,6 +61,7 @@ export default function StudentDashboard() {
   useScreenReady(!loading);
   const [fullName, setFullName] = useState('');
   const [completion, setCompletion] = useState(0);
+  const [missing, setMissing] = useState<MissingField[]>([]);
   const [appCount, setAppCount] = useState(0);
   const [interviewCount, setInterviewCount] = useState(0);
   const [selectedCount, setSelectedCount] = useState(0);
@@ -80,49 +83,29 @@ export default function StudentDashboard() {
     setInterviewCount(upcoming.length);
   }, [user]);
 
-  const fetchProfileCompletion = useCallback(async () => {
+  // One read of the student's profile feeds both the completion card and the recommendations.
+  const fetchProfileAndRecommendations = useCallback(async () => {
     if (!user) return;
     const { data, error: qErr3 } = await supabase
       .from('students')
-      .select('full_name, branch, cgpa, phone, skills, resume_url')
+      .select(STUDENT_ELIGIBILITY_COLUMNS)
       .eq('id', user.id)
       .maybeSingle();
     if (qErr3) throw qErr3;
-    const s = (data as any) ?? {};
-    setFullName(s.full_name ?? '');
-    const fields = [s.full_name, s.branch, s.cgpa, s.phone, s.skills?.length ? 'x' : null, s.resume_url];
-    const filled = fields.filter((f) => f !== null && f !== undefined && f !== '' && f !== 0).length;
-    setCompletion(Math.round((filled / fields.length) * 100));
-  }, [user]);
+    const st = (data as any) ?? {};
+    setFullName(st.full_name ?? '');
+    const c = profileCompletion(st);
+    setCompletion(c.percent);
+    setMissing(c.missing);
 
-  const fetchRecommendedJobs = useCallback(async () => {
-    if (!user) return;
-    const { data: student, error: qErr4 } = await supabase
-      .from('students')
-      .select('cgpa, branch, backlog_count')
-      .eq('id', user.id)
-      .maybeSingle();
-    if (qErr4) throw qErr4;
-    const st = student as any;
-    if (!st?.branch || st?.cgpa == null) {
-      setRecommended([]);
-      return;
-    }
     const { data: openJobs, error: qErr5 } = await supabase
       .from('job_postings')
-      .select('id, title, ctc, deadline, min_cgpa, eligible_branches, backlog_allowed, companies(company_name)')
+      .select(`id, title, ctc, deadline, ${JOB_CRITERIA_COLUMNS}, companies(company_name)`)
       .eq('status', 'open');
     if (qErr5) throw qErr5;
-    const branch = String(st.branch).trim().toLowerCase();
+    // Shared rule (src/lib/eligibility.ts): drives whose criteria the student meets.
     const filtered = ((openJobs as any[]) ?? [])
-      .filter((j) => {
-        const cgpaOk = Number(st.cgpa) >= Number(j.min_cgpa ?? 0);
-        const bOk =
-          Array.isArray(j.eligible_branches) &&
-          j.eligible_branches.some((b: string) => String(b).trim().toLowerCase() === branch);
-        const backOk = j.backlog_allowed || Number(st.backlog_count ?? 0) === 0;
-        return cgpaOk && bOk && backOk;
-      })
+      .filter((j) => checkEligibility(st, j).criteriaMet)
       .sort((a, b) => parseDbDate(a.deadline).getTime() - parseDbDate(b.deadline).getTime())
       .slice(0, 3);
     setRecommended(filtered);
@@ -144,7 +127,7 @@ export default function StudentDashboard() {
     async (isRefresh = false) => {
       begin(isRefresh);
       try {
-        await Promise.all([fetchProfileCompletion(), fetchStudentStats(), fetchRecommendedJobs(), fetchRecentActivity()]);
+        await Promise.all([fetchProfileAndRecommendations(), fetchStudentStats(), fetchRecentActivity()]);
         succeed();
       } catch (e: any) {
         fail(e);
@@ -152,7 +135,7 @@ export default function StudentDashboard() {
         end();
       }
     },
-    [fetchProfileCompletion, fetchStudentStats, fetchRecommendedJobs, fetchRecentActivity, begin, succeed, fail, end]
+    [fetchProfileAndRecommendations, fetchStudentStats, fetchRecentActivity, begin, succeed, fail, end]
   );
 
   useFocusEffect(
@@ -193,17 +176,21 @@ export default function StudentDashboard() {
 
           <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 60 }}>
             <View style={styles.hero}>
-              {completion < 100 ? (
+              {missing.length > 0 || completion < 100 ? (
                 <View>
                   <Text style={styles.heroTitle}>Profile {completion}% complete</Text>
                   <ProgressBar progress={completion / 100} color={C.accent} style={styles.bar} />
-                  <Text style={styles.heroHint}>Add CGPA, branch, skills and resume to unlock jobs.</Text>
+                  <Text style={styles.heroHint}>
+                    {missing.length > 0
+                      ? `Complete your profile to register. Missing: ${describeMissing(missing, 3)}.`
+                      : 'Add skills and your resume so recruiters can review you.'}
+                  </Text>
                   <Button
                     mode="contained"
                     contentStyle={styles.actionContent}
                     style={[styles.actionBtn, styles.heroBtn]}
                     buttonColor={C.accent}
-                    textColor="#FFFFFF"
+                    textColor={C.onAccent}
                     onPress={() => nav.push('/(student)/profile' as any)}
                   >
                     Complete profile
@@ -234,7 +221,7 @@ export default function StudentDashboard() {
                   contentStyle={styles.actionContent}
                   style={styles.actionBtn}
                   buttonColor={C.accent}
-                  textColor="#FFFFFF"
+                  textColor={C.onAccent}
                   onPress={() => nav.push('/(student)/applications' as any)}
                 >
                   View applications

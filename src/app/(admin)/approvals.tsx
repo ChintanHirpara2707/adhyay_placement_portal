@@ -234,7 +234,7 @@ export default function ApprovalsScreen() {
                 style={styles.actionBtn}
                 contentStyle={styles.btnContent}
                 buttonColor={C.accent}
-                textColor="#FFFFFF"
+                textColor={C.onAccent}
                 icon="check"
               >
                 Approve
@@ -272,7 +272,7 @@ export default function ApprovalsScreen() {
                   loading={busyKinds[item.id] === 'reject'}
                   disabled={busyIds.includes(item.id)}
                   buttonColor={C.danger}
-                  textColor="#FFFFFF"
+                  textColor={C.onAccent}
                   style={styles.actionBtn}
                   contentStyle={styles.btnContent}
                 >

@@ -32,7 +32,9 @@ groups and Google Forms. Three roles share one login and see different route gro
 - Zustand (`src/store`), react-hook-form + zod (`@hookform/resolvers` is NOT installed; custom resolver),
   React Native Paper, Reanimated + Moti, react-native-chart-kit.
 - **Design tokens: `@/theme/design` only** (`C` colours, `R` radii, `S` spacing, `T` type, `TOUCH`, `shadow()`,
-  `paperTheme`). Shared primitives in `src/components/ui/kit.tsx`. Never hardcode colours; add a token instead.
+  `paperTheme`). Shared primitives in `src/components/ui/kit.tsx`. Never hardcode colours; add a token instead
+  (`C.onAccent` for text / icons on filled buttons, `C.scrim` for backdrops, `C.shimmer` for loading bands).
+  Only exception: the official Google logo colours in `GoogleButton.tsx`.
 - Run target is web: `npx expo start --web` (`-c` clears cache). Production: `npx expo export -p web` → `dist/`,
   deployed on Vercel (`vercel.json`). Native testing needs a development build (Expo Go doesn't support SDK 57).
 - Web-only APIs (mouse events, `motion`) must sit behind `Platform.OS === 'web'` and never carry core behaviour.
@@ -53,12 +55,20 @@ Enums: `user_role(student|company|admin)`, `job_status(open|closed)`,
 ```
 users           id (FK auth.users), email, role user_role, created_at, consent_at
 students        id (FK users), full_name, branch, cgpa, backlog_count, resume_url, skills text[], phone,
-                debarred bool, debar_reason
+                debarred bool, debar_reason,
+                (from 20, all nullable) enrollment_number (unique on lower(btrim()), 4-20 letters/digits/-),
+                gender (male|female|other|prefer_not_to_say), date_of_birth, batch_year, semester 1-10,
+                past_backlogs, last_sem_spi 0-10, ssc_year, ssc_percentage, hsc_year, hsc_percentage,
+                graduation_year, graduation_cgpa (bachelor CGPA 0-10, PG only), about (<=1000)
+student_private student_id (PK, FK students), address (<=500), updated_at
+                (own student + admin only; never visible to companies)
 companies       id (FK users), company_name, description, website, approved bool, logo_url,
                 rejection_reason, debarred bool, debar_reason
 job_postings    id, company_id, title, description, ctc, min_cgpa, eligible_branches text[], backlog_allowed,
                 deadline (stored as UTC), status job_status, created_at, total_rounds, round_names text[],
-                round_dates text[], job_profiles text[], stipend, bond_years, location
+                round_dates text[], job_profiles text[], stipend, bond_years, location,
+                (from 20, nullable) min_ssc_percentage, min_hsc_percentage, min_graduation_cgpa,
+                min_last_sem_spi
 applications    id, student_id, job_id, status application_status, applied_at, current_round (default 1),
                 offer_response (pending|accepted|declined), offer_reason, offer_responded_at
                 UNIQUE (student_id, job_id)
@@ -78,11 +88,24 @@ Storage buckets: `resumes` (private, PDF, 5 MB, object `{uid}/resume.pdf`; `stud
 
 SQL files, run in order: base schema → `policies-check-and-fix.sql` → `google-oauth.sql` → `10-admin-manage.sql`
 → `11-student-features-a.sql` → `12-student-features-b.sql` (needs pg_cron) → `16-master.sql`
-→ `17-admin-users-read.sql` → `18-security-fixes.sql` → `19-followups.sql`. All idempotent; later files override earlier ones.
+→ `17-admin-users-read.sql` → `18-security-fixes.sql` → `19-followups.sql` → `20-student-profile-columns.sql`
+→ (deploy the app, students complete their profiles) → `21-eligibility-rules.sql` LAST (it blocks incomplete
+profiles from registering) → `22-company-student-access.sql` (any time after 20). All idempotent; later files
+override earlier ones.
 
 Helpers (SECURITY DEFINER, `search_path = public`): `get_my_role()`, `is_debarred()`, `admin_remove_user()`,
 `send_deadline_reminders()` (pg_cron every 15 min; eligible students only, not registered or hidden), and from 18: `is_student_eligible(job)`,
-`is_job_open_for_registration(job)`, `company_can_notify(user)`, `is_approved_company()`.
+`is_job_open_for_registration(job)`, `company_can_notify(user)`, `is_approved_company()`. From 20:
+`get_applicant_contact(student)` (login e-mail, for admin or a company the student applied to). From 21:
+`student_meets_job(student, job)` (internal, no grants) and `is_student_eligible(job)` becomes a wrapper around it.
+From 22: `company_can_view_student(student)` + restrictive `students_select_guard` (own row, admin, or a company
+the student applied to).
+
+Eligibility rule (21, mirrored exactly in `src/lib/eligibility.ts` + `src/lib/profileCompleteness.ts`; change both):
+profile complete (branch, cgpa, phone, enrollment, gender, DOB, batch, semester, current + past backlogs, last SPI,
+SSC year + %, HSC year + %, and graduation year + bachelor CGPA for PG branches MCA / MSc.IT / MSc.CS) AND cgpa ≥ min_cgpa AND
+branch in eligible_branches (case / space-insensitive) AND no backlogs unless allowed AND every set minimum
+(SSC % / HSC % / bachelor CGPA / last SPI) met; an empty student value fails a set minimum.
 Triggers: `guard_offer_response`, `notify_offer_response`, `log_application_status`, `protect_application_identity`
 (student_id / job_id never change), `stamp_applied_at` (applied_at = server time on insert), `protect_debarred`,
 `log_debar_change`, `protect_company_review`, `prepare_support_ticket`, `stamp_consent`, `protect_consent`.
@@ -111,13 +134,19 @@ security-definer helper. RLS failures often look like empty data or "0 rows" —
 - Public: `index` (landing + partner marquee), `help` (FAQ + support ticket), `legal` (Terms / Privacy), `(auth)/*`.
 - Student: `dashboard`, `jobs` (eligibility-filtered feed, saved / hidden), `job/[id]` (full announcement, register,
   not interested), `applications` (filters, timeline, withdraw, offer accept / decline), `interviews`,
-  `notifications`, `profile` (resume PDF upload, Download CV). `home` is a legacy screen.
+  `notifications`, `profile` (cards: basic info, past education, pursuing degree, address + about, skills,
+  resume; completion bar; one Save; Download CV). Incomplete profiles see a banner and a disabled Register.
+  `home` is a legacy screen.
 - Company: `dashboard` (approval gate, rejection reason + resubmit), `my-jobs`, `post-job` (rounds builder,
   redirects to my-jobs after publish), `applicants/[jobId]`, `applicant/[id]` (resume, schedule / reschedule /
   cancel interview, round result), `notifications`, `profile` (logo). `home` is legacy.
 - Admin: `dashboard`, `approvals`, `jobs`, `students`, `companies`, `queries` (support tickets), `broadcast`,
   `notifications`, `profile`.
 - Lists refresh live through `useRealtimeRefresh` (tables in the `supabase_realtime` publication, see 16-master.sql).
+- Shared pieces: `components/ui/SelectSheet.tsx` (searchable grouped picker: bottom sheet on phones, centred
+  dialog on web), `components/StudentDetails.tsx` (student details card for company applicant / admin; address
+  only with `showAddress`), `constants/branches.ts` `isPostgraduate()`. Post-job has an Eligibility section
+  (min CGPA, SSC, HSC, graduation, last SPI); the job detail page lists them. The CV never shows DOB, gender or address.
 - Landing marquee: approved companies from the DB + `constants/showcaseCompanies.ts` (empty on purpose; the owner
   adds real logos). No unverified numbers on the landing page.
 

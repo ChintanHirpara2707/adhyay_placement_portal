@@ -174,6 +174,6 @@ const styles = StyleSheet.create({
   press: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20 },
   logoClip: { overflow: 'hidden' },
   // A soft white highlight: it only shows over the logo's coloured pixels, so it reads as a shimmer on the logo.
-  band: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: 'rgba(255,255,255,0.55)' },
+  band: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: C.shimmer },
   line: { height: LINE_HEIGHT, borderRadius: LINE_HEIGHT / 2, backgroundColor: C.navy },
 });

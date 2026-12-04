@@ -33,10 +33,12 @@ interface Props {
   /** Called with the typed reason when debarring (required, min 3 chars) and with '' when undebarring. */
   onToggleDebar: (reason: string) => void;
   onRemove: () => void;
+  /** Optional extra block shown under the fields (e.g. the full student profile). */
+  extra?: React.ReactNode;
 }
 
 /** Full record view with the admin Debar / Remove actions (confirmation is handled by the caller). */
-export function AdminDetailView({ title, subtitle, chips, fields, debarred, debarReason, history, busy, onBack, onToggleDebar, onRemove }: Props) {
+export function AdminDetailView({ title, subtitle, chips, fields, debarred, debarReason, history, busy, onBack, onToggleDebar, onRemove, extra }: Props) {
   const [reason, setReason] = useState('');
   useEffect(() => setReason(''), [debarred, title]);
 
@@ -95,6 +97,8 @@ export function AdminDetailView({ title, subtitle, chips, fields, debarred, deba
         })}
       </Card>
 
+      {extra ? <Card style={styles.card}>{extra}</Card> : null}
+
       {debarred && debarReason ? (
         <View style={styles.reasonBanner}>
           <Text style={styles.reasonLabel}>DEBARRED — REASON</Text>
@@ -138,7 +142,7 @@ export function AdminDetailView({ title, subtitle, chips, fields, debarred, deba
           loading={busy === 'remove'}
           disabled={busy !== null}
           buttonColor={C.danger}
-          textColor="#FFFFFF"
+          textColor={C.onAccent}
           style={styles.btn}
           contentStyle={styles.btnContent}
         >

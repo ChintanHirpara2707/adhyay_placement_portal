@@ -18,6 +18,8 @@ import { CompanyLogo } from '@/components/ui/CompanyLogo';
 import { Screen } from '@/components/ui/Screen';
 import { Card, StatusChip, EmptyState } from '@/components/ui/kit';
 import { formatCTC, isDeadlinePassed } from '@/lib/format';
+import { checkEligibility, describeCriteria, EligibilityResult, JOB_CRITERIA_COLUMNS } from '@/lib/eligibility';
+import { describeMissing, MissingField, missingRequiredFields, STUDENT_ELIGIBILITY_COLUMNS } from '@/lib/profileCompleteness';
 
 interface JobDetails {
   id: string;
@@ -27,6 +29,10 @@ interface JobDetails {
   min_cgpa: number;
   eligible_branches: string[];
   backlog_allowed: boolean;
+  min_ssc_percentage: number | null;
+  min_hsc_percentage: number | null;
+  min_graduation_cgpa: number | null;
+  min_last_sem_spi: number | null;
   deadline: string;
   status: string;
   job_profiles: string[];
@@ -117,12 +123,14 @@ export default function JobDetailsScreen() {
   const [applying, setApplying] = useState(false);
   const applyingRef = useRef(false); // blocks a fast double tap from registering twice
   const prefBusyRef = useRef(false);
+  const [eligibility, setEligibility] = useState<EligibilityResult | null>(null);
+  const [missing, setMissing] = useState<MissingField[]>([]);
 
   const fetchJobById = async () => {
     const { data: jobData, error: jobError } = await supabase
       .from('job_postings')
       .select(
-        'id, title, description, ctc, min_cgpa, eligible_branches, backlog_allowed, deadline, status, job_profiles, stipend, bond_years, location, round_names, round_dates, companies (company_name, description, website, logo_url)'
+        `id, title, description, ctc, ${JOB_CRITERIA_COLUMNS}, deadline, status, job_profiles, stipend, bond_years, location, round_names, round_dates, companies (company_name, description, website, logo_url)`
       )
       .eq('id', id)
       .maybeSingle();
@@ -140,12 +148,20 @@ export default function JobDetailsScreen() {
     return (data?.length ?? 0) > 0;
   };
 
+  const fetchStudentProfile = async () => {
+    const { data, error } = await supabase.from('students').select(STUDENT_ELIGIBILITY_COLUMNS).eq('id', user!.id).maybeSingle();
+    if (error) throw error;
+    return data as any;
+  };
+
   const loadJob = useCallback(async () => {
     if (!id || !user) return;
     begin();
     try {
-      const [details] = await Promise.all([fetchJobById(), loadPrefs(user.id)]);
+      const [details, student] = await Promise.all([fetchJobById(), fetchStudentProfile(), loadPrefs(user.id)]);
       setJob(details ?? null);
+      setMissing(missingRequiredFields(student));
+      setEligibility(details ? checkEligibility(student, details) : null);
       if (details) {
         setHasApplied(await checkIfAlreadyApplied(details.id));
       }
@@ -181,6 +197,10 @@ export default function JobDetailsScreen() {
       showAlert('Deadline passed', 'The registration deadline for this drive has passed.');
       return;
     }
+    if (missing.length > 0) {
+      showAlert('Complete your profile to register', `Missing: ${describeMissing(missing, 5)}.`);
+      return;
+    }
     applyingRef.current = true;
     setApplying(true);
     try {
@@ -199,13 +219,13 @@ export default function JobDetailsScreen() {
           showAlert('Already Registered', 'You have already registered for this drive.');
           return;
         }
-        // 42501 = row-level security refused the insert. The database enforces the same rules as the
-        // job feed (open drive, before the deadline, CGPA / branch / backlog criteria, complete profile),
-        // e.g. when a student opens a drive link they are not eligible for.
+        // 42501 = row-level security refused the insert. The database enforces the same rules as
+        // src/lib/eligibility.ts (complete profile, open drive before the deadline, CGPA / branch / backlogs
+        // and any minimum SSC / HSC / graduation / SPI), e.g. when a student opens a drive link they are not eligible for.
         if ((error as any).code === '42501') {
           showAlert(
             'Not eligible',
-            'You cannot register for this drive. Check that your profile has your CGPA and branch, that you meet the eligibility criteria (CGPA, branch, backlogs) and that the deadline has not passed.'
+            'You cannot register for this drive. First check that your profile is complete (education, enrollment number, date of birth and the other required fields). Then check the eligibility criteria on this page (CGPA, degree, backlogs and minimum marks) and that the deadline has not passed.'
           );
           return;
         }
@@ -275,7 +295,10 @@ export default function JobDetailsScreen() {
   const profiles = Array.isArray(job.job_profiles) && job.job_profiles.length > 0 ? job.job_profiles : [job.title];
   const rounds = Array.isArray(job.round_names) && job.round_names.length > 0 ? job.round_names : [];
   const dates: string[] = Array.isArray(job.round_dates) ? job.round_dates : [];
-  const noCriteria = (!job.min_cgpa || job.min_cgpa === 0) && (!job.eligible_branches || job.eligible_branches.length === 0);
+  const criteria = describeCriteria(job);
+  const noCriteria = criteria.length === 0 && (!job.eligible_branches || job.eligible_branches.length === 0);
+  const profileIncomplete = missing.length > 0;
+  const criteriaReasons = (eligibility?.reasons ?? []).filter((r) => !r.startsWith('Your profile'));
   const ctcLabel = formatCTC(job.ctc);
 
   return (
@@ -314,7 +337,9 @@ export default function JobDetailsScreen() {
                 </Text>
               ) : (
                 <View style={styles.bulletList}>
-                  <Text style={styles.body}>• Minimum CGPA: {job.min_cgpa || 'None'}</Text>
+                  {criteria.map((c) => (
+                    <Text key={c} style={styles.body}>• {c}</Text>
+                  ))}
                   <Text style={styles.body}>
                     • Eligible Branches:{' '}
                     {job.eligible_branches && job.eligible_branches.length > 0
@@ -382,18 +407,34 @@ export default function JobDetailsScreen() {
             </Section>
 
             {/* 8. REGISTRATION ACTION */}
+            {!hasApplied && profileIncomplete ? (
+              <View style={styles.notice} accessibilityRole="alert">
+                <Text style={styles.noticeTitle}>Complete your profile to register</Text>
+                <Text style={styles.noticeBody}>Missing: {describeMissing(missing, 6)}.</Text>
+                <Button mode="text" onPress={() => router.push('/(student)/profile' as any)} textColor={C.accent} compact style={styles.noticeBtn}>
+                  Open my profile
+                </Button>
+              </View>
+            ) : !hasApplied && criteriaReasons.length > 0 ? (
+              <View style={styles.notice} accessibilityRole="alert">
+                <Text style={styles.noticeTitle}>You do not meet this drive's criteria</Text>
+                {criteriaReasons.map((r) => (
+                  <Text key={r} style={styles.noticeBody}>• {r}</Text>
+                ))}
+              </View>
+            ) : null}
             <View style={styles.actions}>
               {hasApplied ? (
-                <Button mode="contained" disabled style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor="#FFFFFF" icon="check-circle">
+                <Button mode="contained" disabled style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor={C.onAccent} icon="check-circle">
                   Already Registered
                 </Button>
               ) : checkDeadlinePassed() ? (
-                <Button mode="contained" disabled style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor="#FFFFFF" icon="clock-alert-outline">
+                <Button mode="contained" disabled style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor={C.onAccent} icon="clock-alert-outline">
                   Deadline Passed
                 </Button>
               ) : (
-                <Button mode="contained" onPress={handleApply} loading={applying} disabled={applying || dismissed} style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor="#FFFFFF" icon="send">
-                  Register
+                <Button mode="contained" onPress={handleApply} loading={applying} disabled={applying || dismissed || profileIncomplete} style={styles.actionBtn} contentStyle={styles.actionContent} buttonColor={C.accent} textColor={C.onAccent} icon="send" accessibilityHint={profileIncomplete ? 'Complete your profile to register' : undefined}>
+                  {profileIncomplete ? 'Complete your profile to register' : 'Register'}
                 </Button>
               )}
               <Button mode="outlined" onPress={handleToggleSave} icon={saved ? 'bookmark' : 'bookmark-outline'} style={[styles.actionBtn, styles.ghostBtn]} contentStyle={styles.actionContent} textColor={saved ? C.accent : C.muted}>
@@ -437,7 +478,11 @@ const styles = StyleSheet.create({
   stepTitle: { fontSize: 15, fontWeight: '600', color: C.ink },
   stepDate: { fontSize: 13, color: C.muted, marginTop: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 20 },
+  notice: { marginTop: 20, padding: 14, borderRadius: 10, backgroundColor: C.warningSoft, borderWidth: 1, borderColor: C.line, gap: 4 },
+  noticeTitle: { fontSize: 15, fontWeight: '700', color: C.warning },
+  noticeBody: { fontSize: 14, lineHeight: 20, color: C.inkSoft },
+  noticeBtn: { alignSelf: 'flex-start', marginLeft: -8, minHeight: 44, justifyContent: 'center' },
   actionBtn: { flex: 1, minWidth: 160, borderRadius: 10 },
   actionContent: { minHeight: 48 },
-  ghostBtn: { borderWidth: 1, borderColor: C.line, backgroundColor: '#FFFFFF' },
+  ghostBtn: { borderWidth: 1, borderColor: C.line, backgroundColor: C.paper },
 });

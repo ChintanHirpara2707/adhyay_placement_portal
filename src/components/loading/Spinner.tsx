@@ -25,7 +25,7 @@ const SIZE: Record<SpinnerSize, { px: number; stroke: number }> = {
  */
 export const Spinner: React.FC<{
   size?: SpinnerSize;
-  /** Moving arc colour. Use '#FFFFFF' on primary (filled) buttons. */
+  /** Moving arc colour. Use C.onAccent on primary (filled) buttons. */
   color?: string;
   trackColor?: string;
   style?: StyleProp<ViewStyle>;

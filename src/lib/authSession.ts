@@ -9,17 +9,18 @@ export const dashboardFor = (role: UserRole) =>
   role === 'student' ? '/(student)/dashboard' : role === 'company' ? '/(company)/dashboard' : '/(admin)/dashboard';
 
 /**
- * Debar status of a student/company. A failed lookup (e.g. column not migrated yet) does not lock anyone out.
+ * Debar status of a student/company. Fails safe: if the lookup errors, `error` is set and the caller
+ * signs the user out with a visible message instead of letting them in unchecked.
  * The reason is fetched separately so a missing `debar_reason` column can never hide the debarment itself.
  */
-async function getDebarStatus(userId: string, role: UserRole): Promise<{ debarred: boolean; reason: string | null }> {
+async function getDebarStatus(
+  userId: string,
+  role: UserRole
+): Promise<{ debarred: boolean; reason: string | null; error?: string }> {
   if (role === 'admin') return { debarred: false, reason: null };
   const table = role === 'student' ? 'students' : 'companies';
   const { data, error } = await supabase.from(table).select('debarred').eq('id', userId).maybeSingle();
-  if (error) {
-    console.warn('[auth] debarred check failed:', error.message);
-    return { debarred: false, reason: null };
-  }
+  if (error) return { debarred: false, reason: null, error: error.message };
   if ((data as any)?.debarred !== true) return { debarred: false, reason: null };
 
   const { data: r } = await supabase.from(table).select('debar_reason').eq('id', userId).maybeSingle();
@@ -46,6 +47,13 @@ async function syncRole(session: Session) {
     return;
   }
   const debar = data?.role ? await getDebarStatus(session.user.id, data.role as UserRole) : null;
+  if (debar?.error) {
+    if (useAuthStore.getState().session?.user.id !== session.user.id) return;
+    showAlert('Could not check your account status', `${debar.error}\n\nPlease try signing in again.`);
+    await store.logout();
+    store.setLoading(false);
+    return;
+  }
   if (debar?.debarred) {
     if (useAuthStore.getState().session?.user.id !== session.user.id) return;
     showAlert(

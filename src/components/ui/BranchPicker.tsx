@@ -59,7 +59,7 @@ export const BranchPicker: React.FC<{
                   accessibilityLabel={b}
                   style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && { opacity: 0.85 }]}
                 >
-                  {selected ? <MaterialCommunityIcons name="check" size={16} color="#FFFFFF" /> : null}
+                  {selected ? <MaterialCommunityIcons name="check" size={16} color={C.onAccent} /> : null}
                   <Text numberOfLines={1} style={[styles.chipText, selected && styles.chipTextSelected]}>
                     {b}
                   </Text>
@@ -86,14 +86,15 @@ const styles = StyleSheet.create({
   link: { fontSize: 14, fontWeight: '600', color: C.accent },
   linkDisabled: { color: C.faint },
   group: { gap },
-  groupTitle: { fontSize: 12, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase', color: C.muted },
+  // Same group-title style as SelectSheet (sentence case, muted).
+  groupTitle: { fontSize: 13, fontWeight: '600', color: C.muted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     flexShrink: 0,
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 999,
@@ -103,6 +104,6 @@ const styles = StyleSheet.create({
   },
   chipSelected: { backgroundColor: C.navy, borderColor: C.navy },
   chipText: { fontSize: 14, fontWeight: '500', color: C.inkSoft },
-  chipTextSelected: { color: '#FFFFFF', fontWeight: '600' },
+  chipTextSelected: { color: C.onAccent, fontWeight: '600' },
   error: { fontSize: 12, color: C.danger },
 });

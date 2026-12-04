@@ -58,7 +58,7 @@ export const Button: React.FC<ButtonProps> = ({
       </PaperButton>
       {loading ? (
         <View pointerEvents="none" style={styles.overlay}>
-          <Spinner size="sm" color={filled ? '#FFFFFF' : C.navy} trackColor={filled ? 'rgba(255,255,255,0.35)' : C.line} />
+          <Spinner size="sm" color={filled ? C.onAccent : C.navy} trackColor={filled ? C.onAccentTrack : C.line} />
         </View>
       ) : null}
     </View>

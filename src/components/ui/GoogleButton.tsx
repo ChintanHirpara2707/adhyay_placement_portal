@@ -66,10 +66,10 @@ const styles = StyleSheet.create({
     borderRadius: R.button,
     borderWidth: 1,
     borderColor: C.line,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.paper,
   },
   btnPressed: { backgroundColor: C.surface },
   btnInactive: { opacity: 0.7 },
   label: { fontSize: 16, fontWeight: '600', color: C.ink },
-  overlay: { ...(StyleSheet.absoluteFill as object), alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: R.button },
+  overlay: { ...(StyleSheet.absoluteFill as object), alignItems: 'center', justifyContent: 'center', backgroundColor: C.paper, borderRadius: R.button },
 });

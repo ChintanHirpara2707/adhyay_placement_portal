@@ -8,6 +8,24 @@ import { UserRole, useAuthStore } from '@/store/authStore';
 export const dashboardFor = (role: UserRole) =>
   role === 'student' ? '/(student)/dashboard' : role === 'company' ? '/(company)/dashboard' : '/(admin)/dashboard';
 
+/** Static pages of each role group (no dynamic routes). Keep in sync with src/app/(role)/. */
+const GROUP_PAGES: Record<UserRole, readonly string[]> = {
+  student: ['dashboard', 'jobs', 'applications', 'interviews', 'profile', 'notifications'],
+  company: ['dashboard', 'my-jobs', 'post-job', 'profile', 'notifications'],
+  admin: ['dashboard', 'approvals', 'jobs', 'students', 'companies', 'queries', 'broadcast', 'notifications', 'profile'],
+};
+
+/**
+ * Where to send a signed-in user who landed in another role's group.
+ * URLs such as /profile, /notifications and /jobs exist in more than one group, so a page refresh or a
+ * typed URL can resolve to the wrong group. Send the user to the same page in their own group when it
+ * exists, otherwise to their dashboard.
+ */
+export function samePageFor(role: UserRole, segments: readonly string[]): string {
+  const page = segments.slice(1).join('/');
+  return GROUP_PAGES[role].includes(page) ? `/(${role})/${page}` : dashboardFor(role);
+}
+
 /**
  * Debar status of a student/company. Fails safe: if the lookup errors, `error` is set and the caller
  * signs the user out with a visible message instead of letting them in unchecked.

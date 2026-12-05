@@ -106,7 +106,7 @@ export default function ForgotPasswordScreen() {
               autoCapitalize="none"
               placeholder="name@example.com"
               returnKeyType="go"
-              onSubmitEditing={handleSubmit(onSubmit, onInvalid)}
+              onSubmitEditing={() => handleSubmit(onSubmit, onInvalid)()}
               left={<TextInput.Icon icon="email-outline" color={C.faint} />}
               onBlur={onBlur}
               onChangeText={onChange}
@@ -126,7 +126,7 @@ export default function ForgotPasswordScreen() {
         title={cooldown > 0 ? `Wait ${cooldown}s` : 'Send OTP'}
         loading={loading || isSubmitting}
         disabled={loading || isSubmitting || cooldown > 0}
-        onPress={handleSubmit(onSubmit, onInvalid)}
+        onPress={() => handleSubmit(onSubmit, onInvalid)()}
       />
 
       <View style={styles.footer}>

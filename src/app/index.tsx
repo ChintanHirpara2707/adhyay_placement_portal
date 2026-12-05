@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../lib/supabase";
 import { BrandLogo } from "@/components/BrandLogo";
 import { C, R, shadow } from "@/theme/design";
+import { mt } from '@/lib/motion';
 
 /* ------------------------------------------------------------------ */
 /* Content                                                             */
@@ -74,12 +75,12 @@ function PipelineCard({ compact }: { compact: boolean }) {
           <MotiView
             from={{ opacity: 0.3, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1.1 }}
-            transition={{
+            transition={mt({
               type: "timing",
               duration: 900,
               loop: true,
               repeatReverse: true,
-            }}
+            })}
             style={styles.liveDot}
           />
           <Text style={styles.liveText}>LIVE</Text>
@@ -94,11 +95,11 @@ function PipelineCard({ compact }: { compact: boolean }) {
               key={step.label}
               from={{ opacity: 0, translateX: 16 }}
               animate={{ opacity: 1, translateX: 0 }}
-              transition={{
+              transition={mt({
                 type: "timing",
                 duration: 500,
                 delay: 400 + i * 120,
-              }}
+              })}
               style={styles.stepRow}
             >
               <View style={styles.stepRail}>
@@ -221,7 +222,7 @@ function LandingPage() {
           <MotiView
             from={{ opacity: 0, translateY: 24 }}
             animate={{ opacity: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 700 }}
+            transition={mt({ type: "timing", duration: 700 })}
             style={[
               styles.heroLeft,
               isDesktop && { flex: 1.1, alignItems: "flex-start" },
@@ -284,7 +285,7 @@ function LandingPage() {
           <MotiView
             from={{ opacity: 0, translateY: 32 }}
             animate={{ opacity: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 800, delay: 200 }}
+            transition={mt({ type: "timing", duration: 800, delay: 200 })}
             style={[
               styles.heroRight,
               isDesktop ? { flex: 0.9 } : { width: "100%", maxWidth: 520 },
@@ -298,7 +299,7 @@ function LandingPage() {
         <MotiView
           from={{ opacity: 0, translateY: 20 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 700, delay: 250 }}
+          transition={mt({ type: "timing", duration: 700, delay: 250 })}
           style={styles.statsBand}
         >
           {STATS.map((stat, i) => (
@@ -343,7 +344,7 @@ function LandingPage() {
         <MotiView
           from={{ opacity: 0, translateY: 20 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 700, delay: 300 }}
+          transition={mt({ type: "timing", duration: 700, delay: 300 })}
           style={styles.section}
         >
           <View style={styles.sectionHeaderWrap}>
@@ -405,7 +406,7 @@ function LandingPage() {
         <MotiView
           from={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ type: "timing", duration: 700, delay: 350 }}
+          transition={mt({ type: "timing", duration: 700, delay: 350 })}
           style={styles.section}
         >
           <View style={styles.sectionHeaderWrap}>
@@ -428,7 +429,7 @@ function LandingPage() {
         <MotiView
           from={{ opacity: 0, translateY: 20 }}
           animate={{ opacity: 1, translateY: 0 }}
-          transition={{ type: "timing", duration: 700, delay: 400 }}
+          transition={mt({ type: "timing", duration: 700, delay: 400 })}
           style={styles.ctaSection}
         >
           <View

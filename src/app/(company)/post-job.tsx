@@ -734,7 +734,7 @@ export default function PostJobScreen() {
               mode="contained"
               loading={loading || isSubmitting}
               disabled={loading || isSubmitting}
-              onPress={handleSubmit(onSubmit, onInvalid)}
+              onPress={() => handleSubmit(onSubmit, onInvalid)()}
               style={styles.button}
               contentStyle={styles.buttonContent}
               buttonColor={C.accent}

@@ -21,6 +21,7 @@ import { formatCTC, formatDeadline, parseDbDate } from '@/lib/format';
 import { fetchStudentInterviews, splitInterviews } from '@/lib/interviews';
 import { checkEligibility, JOB_CRITERIA_COLUMNS } from '@/lib/eligibility';
 import { describeMissing, MissingField, profileCompletion, STUDENT_ELIGIBILITY_COLUMNS } from '@/lib/profileCompleteness';
+import { mt } from '@/lib/motion';
 
 interface RecJob {
   id: string;
@@ -162,7 +163,7 @@ export default function StudentDashboard() {
       <Screen
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} tintColor={C.accent} />}
       >
-        <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }}>
+        <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300 })}>
           <Text style={styles.greeting}>Welcome back{fullName ? `, ${fullName.split(' ')[0]}` : ''}</Text>
           <Text style={styles.sub}>Here is your placement snapshot.</Text>
         </MotiView>
@@ -174,7 +175,7 @@ export default function StudentDashboard() {
         ) : (
           <>
 
-          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 60 }}>
+          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300, delay: 60 })}>
             <View style={styles.hero}>
               {missing.length > 0 || completion < 100 ? (
                 <View>
@@ -205,7 +206,7 @@ export default function StudentDashboard() {
             </View>
           </MotiView>
 
-          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 120 }}>
+          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300, delay: 120 })}>
             <View style={styles.summaryBlock}>
               <StatSummary
                 items={[
@@ -240,7 +241,7 @@ export default function StudentDashboard() {
             </View>
           </MotiView>
 
-          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 180 }}>
+          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300, delay: 180 })}>
             <SectionHeader
               title="Recommended jobs"
               action={
@@ -278,7 +279,7 @@ export default function StudentDashboard() {
             )}
           </MotiView>
 
-          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300, delay: 240 }}>
+          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300, delay: 240 })}>
             <SectionHeader title="Recent activity" />
             <Card>
               {activity.length === 0 ? (

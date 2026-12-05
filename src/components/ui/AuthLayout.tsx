@@ -8,6 +8,7 @@ import { C, shadow } from '@/theme/design';
 import { useBreakpoint } from './useBreakpoint';
 import { BrandLogo } from '@/components/BrandLogo';
 import { AnimatedToast, ToastType } from '@/components/AnimatedToast';
+import { mt } from '@/lib/motion';
 
 interface AuthLayoutProps {
   title: string;
@@ -34,7 +35,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, childre
     <MotiView
       from={{ opacity: 0, translateY: 20 }}
       animate={{ opacity: 1, translateY: 0 }}
-      transition={{ type: 'timing', duration: 400 }}
+      transition={mt({ type: 'timing', duration: 400 })}
       style={[styles.cardWrap, !isDesktop && styles.cardWrapMobile]}
     >
       <View style={[styles.card, { padding: cardPadding }]}>
@@ -61,7 +62,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, childre
                     key={b.text}
                     from={{ opacity: 0, translateY: 16 }}
                     animate={{ opacity: 1, translateY: 0 }}
-                    transition={{ type: 'timing', duration: 400, delay: 150 + i * 100 }}
+                    transition={mt({ type: 'timing', duration: 400, delay: 150 + i * 100 })}
                     style={styles.benefit}
                   >
                     <MaterialCommunityIcons name={b.icon} size={20} color={C.accent} />

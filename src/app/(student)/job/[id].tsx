@@ -20,6 +20,7 @@ import { Card, StatusChip, EmptyState } from '@/components/ui/kit';
 import { formatCTC, isDeadlinePassed } from '@/lib/format';
 import { checkEligibility, describeCriteria, EligibilityResult, JOB_CRITERIA_COLUMNS } from '@/lib/eligibility';
 import { describeMissing, MissingField, missingRequiredFields, STUDENT_ELIGIBILITY_COLUMNS } from '@/lib/profileCompleteness';
+import { mt } from '@/lib/motion';
 
 interface JobDetails {
   id: string;
@@ -305,7 +306,7 @@ export default function JobDetailsScreen() {
     <View style={styles.page}>
       <TopNavbar title="Announcement" subtitle={companyName} showBack />
       <Screen>
-        <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }}>
+        <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300 })}>
           <Card style={styles.sheet}>
             {/* 1. HEADER */}
             <View style={styles.headerBlock}>

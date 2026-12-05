@@ -5,7 +5,7 @@
 1. NEVER open, read, grep, cat, diff, edit or quote `src/lib/supabase.ts`. The owner has forbidden it.
    Importing `@/lib/supabase` in other files is fine. Exclude it from every search
    (`grep --exclude=supabase.ts`, `git diff -- . ':(exclude)src/lib/supabase.ts'`).
-2. Read https://docs.expo.dev/versions/v57.0.0/ before writing any Expo / React Native code (AGENTS.md).
+2. Read https://docs.expo.dev/versions/v58.0.0/ before writing any Expo / React Native code (AGENTS.md).
 3. Do not touch `package.json`, `app.json`, `babel.config.js` or `eas.json` unless the owner asks.
 4. Never put Supabase keys, service-role keys or SMTP passwords in any file.
 5. Never invent schema. Use only tables, columns and enums that exist in `supabase/*.sql` (section 4).
@@ -26,7 +26,7 @@ groups and Google Forms. Three roles share one login and see different route gro
 | **Admin** (placement cell) | Approve / reject companies, moderate drives, students & companies directories, debar / remove, support tickets, analytics, broadcast. Admins are made by hand in SQL, never via signup |
 
 ## 2. Tech stack
-- Expo **SDK 57**, React Native 0.86, React 19.2, TypeScript, **Expo Router** (router root `src/app`).
+- Expo **SDK 58**, React Native 0.88, React 19.3, TypeScript, **Expo Router** (router root `src/app`).
   Expo Router no longer allows importing `@react-navigation/*` in app code; use `expo-router` entry points.
 - Supabase: Postgres, Auth (email + Google), Storage, RLS, Realtime, pg_cron. Client imported as `@/lib/supabase`.
 - Zustand (`src/store`), react-hook-form + zod (`@hookform/resolvers` is NOT installed; custom resolver),
@@ -36,7 +36,7 @@ groups and Google Forms. Three roles share one login and see different route gro
   (`C.onAccent` for text / icons on filled buttons, `C.scrim` for backdrops, `C.shimmer` for loading bands).
   Only exception: the official Google logo colours in `GoogleButton.tsx`.
 - Run target is web: `npx expo start --web` (`-c` clears cache). Production: `npx expo export -p web` → `dist/`,
-  deployed on Vercel (`vercel.json`). Native testing needs a development build (Expo Go doesn't support SDK 57).
+  deployed on Vercel (`vercel.json`). Native testing needs a development build (Expo Go doesn't support SDK 58).
 - Web-only APIs (mouse events, `motion`) must sit behind `Platform.OS === 'web'` and never carry core behaviour.
 
 ## 3. Design system
@@ -142,6 +142,12 @@ security-definer helper. RLS failures often look like empty data or "0 rows" —
   cancel interview, round result), `notifications`, `profile` (logo). `home` is legacy.
 - Admin: `dashboard`, `approvals`, `jobs`, `students`, `companies`, `queries` (support tickets), `broadcast`,
   `notifications`, `profile`.
+- Screens inside a role's Tabs that have no tab button (profile, notifications, detail pages, admin extras) use
+  `options={{ ...OFF_BAR_TAB }}` from `components/ui/useTabBarOptions.ts`. NEVER `href: null`: since SDK 58 it
+  marks the tab hidden and expo-router redirects away from it to the first tab (the page bounces to the dashboard).
+- URLs like `/profile`, `/notifications`, `/jobs` exist in several role groups; a refresh can resolve to the
+  wrong group. The layouts and `useRoleGuard` send the user to the same page in their own group (`samePageFor`).
+- Moti transitions go through `mt({...})` from `@/lib/motion` (Moti's types don't match Reanimated 4.7).
 - Lists refresh live through `useRealtimeRefresh` (tables in the `supabase_realtime` publication, see 16-master.sql).
 - Shared pieces: `components/ui/SelectSheet.tsx` (searchable grouped picker: bottom sheet on phones, centred
   dialog on web), `components/StudentDetails.tsx` (student details card for company applicant / admin; address

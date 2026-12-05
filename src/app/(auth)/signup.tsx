@@ -29,6 +29,7 @@ import { ConsentCheckbox } from "@/components/ui/ConsentCheckbox";
 import { GoogleButton, OrDivider } from "@/components/ui/GoogleButton";
 import { useGoogleSignIn } from "@/lib/googleAuth";
 import { C, R, shadow } from "@/theme/design";
+import { mt } from '@/lib/motion';
 
 const PERKS = [
   {
@@ -251,7 +252,7 @@ export default function SignupScreen() {
           <MotiView
             from={{ opacity: 0, scale: 0.97, translateY: 20 }}
             animate={{ opacity: 1, scale: 1, translateY: 0 }}
-            transition={{ type: "timing", duration: 320 }}
+            transition={mt({ type: "timing", duration: 320 })}
             style={styles.cardWrapper}
           >
             {!isDesktop && (
@@ -368,7 +369,7 @@ export default function SignupScreen() {
                       autoCapitalize="none"
                       placeholder="At least 6 characters"
                       returnKeyType="go"
-                      onSubmitEditing={handleSubmit(onSubmit)}
+                      onSubmitEditing={() => handleSubmit(onSubmit)()}
                       outlineColor={C.line}
                       activeOutlineColor={C.accent}
                       outlineStyle={{ borderRadius: R.input, borderWidth: 1 }}
@@ -416,7 +417,7 @@ export default function SignupScreen() {
                   mode="contained"
                   loading={loading}
                   disabled={loading}
-                  onPress={handleSubmit(onSubmit)}
+                  onPress={() => handleSubmit(onSubmit)()}
                   style={styles.button}
                   contentStyle={styles.buttonContent}
                   labelStyle={styles.buttonLabel}

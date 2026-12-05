@@ -727,7 +727,7 @@ export default function StudentProfileScreen() {
             mode="contained"
             loading={saving}
             disabled={!canSave || saving}
-            onPress={handleSubmit(handleSave, () => showAlert("Check your details", "Some fields need attention. Fix the highlighted fields and save again."))}
+            onPress={() => handleSubmit(handleSave, () => showAlert("Check your details", "Some fields need attention. Fix the highlighted fields and save again."))()}
             buttonColor={C.accent}
             textColor={C.onAccent}
             style={styles.saveButton}

@@ -926,12 +926,12 @@ export default function ApplicantDetailScreen() {
                   mode="contained"
                   loading={scheduling}
                   disabled={scheduling}
-                  onPress={handleSubmit(handleScheduleInterview, () =>
+                  onPress={() => handleSubmit(handleScheduleInterview, () =>
                     showAlert(
                       "Incomplete Schedule",
                       "Please ensure interview round, date, and a time slot are selected.",
                     ),
-                  )}
+                  )()}
                   buttonColor={C.accent}
                   textColor={C.onAccent}
                   style={styles.submit}

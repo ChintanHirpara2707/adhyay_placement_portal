@@ -3,6 +3,7 @@ import { StyleSheet, View, Text } from 'react-native';
 import { MotiView, AnimatePresence } from 'moti';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { C, R } from '@/theme/design';
+import { mt } from '@/lib/motion';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -58,11 +59,11 @@ export const AnimatedToast: React.FC<AnimatedToastProps> = ({
           from={{ opacity: 0, translateY: -40, scale: 0.95 }}
           animate={{ opacity: 1, translateY: 0, scale: 1 }}
           exit={{ opacity: 0, translateY: -30, scale: 0.95 }}
-          transition={{
+          transition={mt({
             type: 'spring',
             damping: 18,
             stiffness: 240,
-          }}
+          })}
           style={[
             styles.container,
             {

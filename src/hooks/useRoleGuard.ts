@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { useRouter, useSegments } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore, UserRole } from '@/store/authStore';
+import { samePageFor } from '@/lib/authSession';
 
 /**
  * Safety net: re-fetch the live role from the users table and bounce
@@ -11,6 +12,12 @@ import { useAuthStore, UserRole } from '@/store/authStore';
 export function useRoleGuard(expected: UserRole) {
   const router = useRouter();
   const { session, loading, setRole, setNeedsRole } = useAuthStore();
+  const segments = useSegments() as string[];
+  // Latest route, read when the async role check finishes (not a dependency: it must not re-run the check).
+  const segmentsRef = useRef(segments);
+  useEffect(() => {
+    segmentsRef.current = segments;
+  }, [segments]);
 
   useEffect(() => {
     if (loading) return;
@@ -42,9 +49,7 @@ export function useRoleGuard(expected: UserRole) {
       setRole(liveRole);
       if (liveRole !== expected) {
         console.warn(`[role-guard] expected ${expected}, found ${liveRole} — redirecting`);
-        if (liveRole === 'student') router.replace('/(student)/dashboard' as any);
-        else if (liveRole === 'company') router.replace('/(company)/dashboard' as any);
-        else router.replace('/(admin)/dashboard' as any);
+        router.replace(samePageFor(liveRole, segmentsRef.current) as any);
       }
     })();
     return () => {

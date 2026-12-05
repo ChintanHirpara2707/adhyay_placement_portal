@@ -68,7 +68,7 @@ MSc IT project, LJ University.
 
 | Layer | Technology |
 |---|---|
-| App | React Native 0.86, React 19.2, **Expo SDK 57**, Expo Router, TypeScript |
+| App | React Native 0.88, React 19.3, **Expo SDK 58**, Expo Router, TypeScript |
 | Backend | **Supabase**: Postgres, Auth, Storage, Row Level Security, Realtime, pg_cron |
 | State | Zustand |
 | Forms | react-hook-form + zod |
@@ -137,7 +137,7 @@ Application status flow: `applied` → `shortlisted` → `interview_scheduled` �
 ## Getting Started
 
 ### Prerequisites
-- Node.js 22.13 or newer (required by Expo SDK 57)
+- Node.js 22.13 or newer (required by Expo SDK 58)
 - A [Supabase](https://supabase.com) project
 
 ### 1. Install
@@ -186,7 +186,14 @@ npx expo start --web      # web (recommended)
 npx expo start -c --web   # clear the bundler cache
 ```
 
-Native testing needs a development build, because Expo Go does not support SDK 57.
+Native testing needs a development build, because Expo Go does not support SDK 58.
+
+On SDK 58 the web dev server renders each page on the server, which can run Node out of memory
+("JavaScript heap out of memory"). Give Node more memory before starting it (PowerShell):
+
+```powershell
+$env:NODE_OPTIONS="--max-old-space-size=8192"; npx expo start --web -c
+```
 
 ### 6. Create an admin
 

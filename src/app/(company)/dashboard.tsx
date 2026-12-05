@@ -20,6 +20,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Card, SectionHeader, EmptyState } from '@/components/ui/kit';
 import { StatSummary } from '@/components/StatSummary';
 import { ActivityFeedItem } from '@/components/ActivityFeedItem';
+import { mt } from '@/lib/motion';
 
 /** Matches the approved dashboard: heading, summary, action buttons, recent activity. */
 function CompanyDashboardSkeleton() {
@@ -177,7 +178,7 @@ export default function CompanyDashboard() {
         ) : loadError ? (
           <LoadError message={loadError} onRetry={() => loadAll()} />
         ) : approved === false ? (
-          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }}>
+          <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300 })}>
             <Card>
               {rejectionReason ? (
                 <View style={styles.pendingContent}>
@@ -227,7 +228,7 @@ export default function CompanyDashboard() {
           </MotiView>
         ) : (
           <>
-            <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 300 }}>
+            <MotiView from={{ opacity: 0, translateY: 12 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 300 })}>
               <Text style={styles.heading}>{companyName || 'Dashboard'}</Text>
               <Text style={styles.sub}>Your hiring activity at a glance.</Text>
             </MotiView>

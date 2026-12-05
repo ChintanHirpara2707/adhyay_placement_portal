@@ -17,6 +17,7 @@ import { Card, SectionHeader, EmptyState } from '@/components/ui/kit';
 import { StatSummary } from '@/components/StatSummary';
 import { ActivityFeedItem } from '@/components/ActivityFeedItem';
 import { Skeleton } from '@/components/SkeletonLoader';
+import { mt } from '@/lib/motion';
 
 export default function AdminDashboardScreen() {
   const router = useRouter();
@@ -141,7 +142,7 @@ export default function AdminDashboardScreen() {
         </Screen>
       ) : (
         <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadAll(true)} tintColor={C.accent} />}>
-          <MotiView from={{ opacity: 0, translateY: 16 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 400 }}>
+          <MotiView from={{ opacity: 0, translateY: 16 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 400 })}>
             <Text style={styles.heading}>Overview</Text>
           </MotiView>
 
@@ -208,7 +209,7 @@ export default function AdminDashboardScreen() {
             </Button>
           </View>
 
-          <MotiView from={{ opacity: 0, translateY: 16 }} animate={{ opacity: 1, translateY: 0 }} transition={{ type: 'timing', duration: 400, delay: 180 }}>
+          <MotiView from={{ opacity: 0, translateY: 16 }} animate={{ opacity: 1, translateY: 0 }} transition={mt({ type: 'timing', duration: 400, delay: 180 })}>
             <Card>
               <SectionHeader title="Branch-wise placements" />
               <SimpleBarChart data={branchData} />

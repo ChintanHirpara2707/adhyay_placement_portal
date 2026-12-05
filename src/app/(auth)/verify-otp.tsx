@@ -212,7 +212,7 @@ export default function VerifyOtpScreen() {
               autoCapitalize="none"
               placeholder="Repeat new password"
               returnKeyType="go"
-              onSubmitEditing={handleSubmit(onSubmit, onInvalid)}
+              onSubmitEditing={() => handleSubmit(onSubmit, onInvalid)()}
               left={<TextInput.Icon icon="lock-check-outline" color={C.faint} />}
               onBlur={onBlur}
               onChangeText={onChange}
@@ -232,7 +232,7 @@ export default function VerifyOtpScreen() {
         title="Reset Password"
         loading={loading || isSubmitting}
         disabled={loading || isSubmitting}
-        onPress={handleSubmit(onSubmit, onInvalid)}
+        onPress={() => handleSubmit(onSubmit, onInvalid)()}
       />
 
       <View style={styles.footer}>

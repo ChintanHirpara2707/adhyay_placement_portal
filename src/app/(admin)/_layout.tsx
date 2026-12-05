@@ -1,16 +1,18 @@
 import React, { useEffect } from 'react';
-import { Tabs, useRouter } from 'expo-router';
+import { Tabs, useRouter, useSegments } from 'expo-router';
 import { ScreenLoader } from '@/components/loading/ScreenLoader';
 import { tabNavigationListeners } from '@/hooks/useSafeNavigate';
 import { AnimatedTabIcon } from '@/components/AnimatedTabIcon';
 import { useAuthStore } from '@/store/authStore';
 import { useRoleGuard } from '@/hooks/useRoleGuard';
-import { useTabBarOptions } from '@/components/ui/useTabBarOptions';
+import { samePageFor } from '@/lib/authSession';
+import { OFF_BAR_TAB, useTabBarOptions } from '@/components/ui/useTabBarOptions';
 
 export default function AdminLayout() {
   const router = useRouter();
   const { session, role, loading, needsRole, roleResolved } = useAuthStore();
   const tabBarOptions = useTabBarOptions();
+  const segments = useSegments() as string[];
   useRoleGuard('admin');
 
   useEffect(() => {
@@ -19,8 +21,11 @@ export default function AdminLayout() {
       router.replace('/(auth)/choose-role' as any);
       return;
     }
-    if (!session || role !== 'admin') {
+    if (!session || !role) {
       router.replace('/(auth)/login' as any);
+    } else if (role !== 'admin') {
+      // Shared URLs (/profile, /notifications, /jobs) can resolve to another role's group.
+      router.replace(samePageFor(role, segments) as any);
     }
   }, [session, role, loading, needsRole, roleResolved]);
 
@@ -28,8 +33,9 @@ export default function AdminLayout() {
     return <ScreenLoader />;
   }
 
+  // backBehavior "history": Back returns to the previous page (e.g. job feed), not the first tab.
   return (
-    <Tabs screenOptions={tabBarOptions} screenListeners={tabNavigationListeners}>
+    <Tabs backBehavior="history" screenOptions={tabBarOptions} screenListeners={tabNavigationListeners}>
       <Tabs.Screen
         name="dashboard"
         options={{
@@ -73,35 +79,35 @@ export default function AdminLayout() {
       <Tabs.Screen
         name="companies"
         options={{
-          href: null,
+          ...OFF_BAR_TAB,
           title: 'Companies',
         }}
       />
       <Tabs.Screen
         name="queries"
         options={{
-          href: null,
+          ...OFF_BAR_TAB,
           title: 'Queries',
         }}
       />
       <Tabs.Screen
         name="broadcast"
         options={{
-          href: null,
+          ...OFF_BAR_TAB,
           title: 'Broadcast',
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          href: null,
+          ...OFF_BAR_TAB,
           title: 'Profile',
         }}
       />
       <Tabs.Screen
         name="notifications"
         options={{
-          href: null,
+          ...OFF_BAR_TAB,
           title: 'Notifications',
         }}
       />

@@ -199,7 +199,7 @@ export default function HelpScreen() {
                 icon="send"
                 loading={sending}
                 disabled={sending}
-                onPress={handleSubmit(submit, () => showAlert('Check your message', 'Fill in the subject and message, then send again.'))}
+                onPress={() => handleSubmit(submit, () => showAlert('Check your message', 'Fill in the subject and message, then send again.'))()}
                 buttonColor={C.accent}
                 textColor={C.onAccent}
                 style={styles.send}
